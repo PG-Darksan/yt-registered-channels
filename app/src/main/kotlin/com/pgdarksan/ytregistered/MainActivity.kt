@@ -95,12 +95,16 @@ class MainActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomInset = maxOf(bars.bottom, ime.bottom)
-
             b.headerBar.setPadding(hSide + bars.left, hVert + bars.top, hSide + bars.right, hVert)
             b.tabContentContainer.setPadding(bars.left, 0, bars.right, 0)
-            b.bottomNav.setPadding(bars.left, 0, bars.right, bottomInset)
+            insets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(b.bottomNav) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
             insets
         }
         ViewCompat.requestApplyInsets(b.rootContainer)
@@ -117,10 +121,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         settings = prefs.loadAntiDopamineSettings()
         syncGuardSpeedSlider()
-        updateWatchTimerUi()
         renderFeedList()
         renderMemosTab()
-        updateGuardSummary()
     }
 
     private fun handleIncomingShareIntent(intent: Intent?) {
@@ -134,7 +136,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupHeaderActions() {
-        b.tvHeaderWatchTimer.setOnClickListener { b.bottomNav.selectedItemId = R.id.nav_guard }
         b.btnQuickMemoTop.setOnClickListener {
             MemoEditorBottomSheet.show(this, existing = null) { saved ->
                 prefs.memoRepository.upsert(saved)
@@ -159,7 +160,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_feed -> renderFeedList()
                 R.id.nav_channels -> renderChannelsTab()
                 R.id.nav_memos -> renderMemosTab()
-                R.id.nav_guard -> updateGuardSummary()
             }
             true
         }
@@ -171,10 +171,6 @@ class MainActivity : AppCompatActivity() {
             onClickVideo = { video ->
                 if (!prefs.channelRepository.isRegistered(video.channelId)) {
                     reloadAllLocalData()
-                    return@FeedAdapter
-                }
-                if (prefs.watchTimeTracker.isLimitExceeded(settings.dailyLimitMinutes)) {
-                    b.bottomNav.selectedItemId = R.id.nav_guard
                     return@FeedAdapter
                 }
                 LockedPlayerActivity.start(
@@ -298,16 +294,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupGuardTab() {
-        listOf(10 to "10分", 15 to "15分", 30 to "30分", 45 to "45分", 60 to "60分", 0 to "無制限").forEach { (min, label) ->
-            val chip = Chip(this).apply {
-                text = label
-                isCheckable = true
-                isChecked = settings.dailyLimitMinutes == min
-                setOnClickListener { updateSettings(settings.copy(dailyLimitMinutes = min)) }
-            }
-            b.chipGroupGuardLimit.addView(chip)
-        }
-
         b.sbGuardDefaultSpeed.max = TimeFormatter.SLIDER_MAX
         syncGuardSpeedSlider()
         b.sbGuardDefaultSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -330,12 +316,6 @@ class MainActivity : AppCompatActivity() {
         b.swHideThumbs.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(hideThumbnailsCompletely = checked)) }
         b.swApplyRateToAds.isChecked = settings.applyRateToAds
         b.swApplyRateToAds.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(applyRateToAds = checked)) }
-
-        b.btnResetGuardTimer.setOnClickListener {
-            prefs.watchTimeTracker.resetToday()
-            updateWatchTimerUi()
-            updateGuardSummary()
-        }
     }
 
     private fun syncGuardSpeedSlider() {
@@ -346,8 +326,6 @@ class MainActivity : AppCompatActivity() {
     private fun updateSettings(next: AntiDopamineSettings) {
         settings = next
         prefs.saveAntiDopamineSettings(next)
-        updateWatchTimerUi()
-        updateGuardSummary()
         renderFeedList()
     }
 
@@ -360,8 +338,6 @@ class MainActivity : AppCompatActivity() {
         renderFeedList()
         renderChannelsTab()
         renderMemosTab()
-        updateWatchTimerUi()
-        updateGuardSummary()
     }
 
     private fun rebuildChannelFilterChips(enabledChannels: List<RegisteredChannel>) {
@@ -436,21 +412,6 @@ class MainActivity : AppCompatActivity() {
         b.tvMemoEmptyTab.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         b.rvMemosTab.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         memoAdapter.submit(items)
-    }
-
-    private fun updateWatchTimerUi() {
-        val watched = TimeFormatter.formatDurationShort(prefs.watchTimeTracker.getWatchedSecondsToday())
-        b.tvHeaderWatchTimer.text = if (settings.dailyLimitMinutes <= 0) {
-            watched
-        } else {
-            "$watched/${prefs.watchTimeTracker.effectiveLimitSeconds(settings.dailyLimitMinutes) / 60}m"
-        }
-    }
-
-    private fun updateGuardSummary() {
-        val watched = TimeFormatter.formatDurationShort(prefs.watchTimeTracker.getWatchedSecondsToday())
-        val limit = if (settings.dailyLimitMinutes <= 0) "無制限" else "${prefs.watchTimeTracker.effectiveLimitSeconds(settings.dailyLimitMinutes) / 60}分"
-        b.tvGuardTodaySummary.text = "本日 $watched / $limit"
     }
 
     private fun refreshFeedFromNetwork(silentIfCached: Boolean) {
@@ -539,7 +500,7 @@ class MainActivity : AppCompatActivity() {
                             videoId = video.videoId,
                             title = video.title,
                             channelName = video.channelName.ifBlank { "Channel" },
-                            appFolderName = "OnlySub",
+                            appFolderName = "Dopagakiller",
                             quality = quality
                         ) { pct, _ ->
                             runOnUiThread {

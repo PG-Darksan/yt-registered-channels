@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/playerRootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -19,41 +18,22 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPlayerBack"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="40dp"
-            android:layout_height="36dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:padding="0dp"
+            style="@style/Widget.Dopagakiller.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:text="戻る"
-            android:textColor="@color/text_primary"
-            android:textSize="12sp" />
+            android:textColor="@color/text_primary" />
 
         <TextView
             android:id="@+id/tvPlayerVideoTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="6dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/tvPlayerWatchTimer"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:background="@drawable/bg_pill_surface"
-            android:gravity="center"
-            android:paddingHorizontal="8dp"
-            android:text="00:00"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
     </LinearLayout>
 
     <FrameLayout
@@ -68,47 +48,6 @@
             android:layout_height="match_parent"
             android:background="#000000" />
 
-        <LinearLayout
-            android:id="@+id/playerCooldownOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#F5111214"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="上限時間到達"
-                android:textColor="@color/text_primary"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPlayerCooldownClose"
-                android:layout_width="200dp"
-                android:layout_height="40dp"
-                android:layout_marginTop="14dp"
-                android:text="閉じる"
-                android:textColor="@color/text_on_accent"
-                app:backgroundTint="@color/accent_primary"
-                app:cornerRadius="8dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPlayerCooldownExtend"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="200dp"
-                android:layout_height="40dp"
-                android:layout_marginTop="8dp"
-                android:enabled="false"
-                android:text="5秒待機..."
-                android:textColor="@color/text_secondary"
-                app:cornerRadius="8dp"
-                app:strokeColor="@color/border_subtle" />
-        </LinearLayout>
-
         <FrameLayout
             android:id="@+id/playerFullscreenContainer"
             android:layout_width="match_parent"
@@ -117,7 +56,6 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Bottom Bar: Direct Speed Slider Bar + Actions -->
     <LinearLayout
         android:id="@+id/playerBottomBar"
         android:layout_width="match_parent"
@@ -180,33 +118,19 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlayerSeekBack"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.Dopagakiller.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:insetLeft="0dp"
-                android:insetTop="0dp"
-                android:insetRight="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="38dp"
-                android:paddingHorizontal="4dp"
+                android:layout_height="wrap_content"
                 android:text="-10s"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textColor="@color/text_secondary" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlayerSeekFwd"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.Dopagakiller.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:insetLeft="0dp"
-                android:insetTop="0dp"
-                android:insetRight="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="38dp"
-                android:paddingHorizontal="4dp"
+                android:layout_height="wrap_content"
                 android:text="+10s"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textColor="@color/text_secondary" />
 
             <View
                 android:layout_width="0dp"
@@ -215,49 +139,27 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlayerDownloadMp4"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Widget.Dopagakiller.OutlinedButton"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginEnd="4dp"
-                android:insetLeft="0dp"
-                android:insetTop="0dp"
-                android:insetRight="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="8dp"
-                android:text="MP4"
-                android:textColor="@color/text_primary"
-                android:textSize="11sp"
-                app:cornerRadius="8dp"
-                app:strokeColor="@color/border_subtle" />
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="MP4" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlayerMemoList"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.Dopagakiller.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="6dp"
+                android:layout_height="wrap_content"
                 android:text="一覧"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textColor="@color/text_secondary" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlayerWriteMemo"
+                style="@style/Widget.Dopagakiller.Button"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:insetLeft="0dp"
-                android:insetTop="0dp"
-                android:insetRight="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="10dp"
+                android:layout_height="wrap_content"
                 android:text="メモ"
-                android:textColor="@color/text_on_accent"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                app:backgroundTint="@color/accent_primary"
-                app:cornerRadius="8dp" />
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

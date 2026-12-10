@@ -7,7 +7,7 @@
     android:background="@color/bg_primary"
     android:orientation="vertical">
 
-    <!-- Top Header (notch insets applied dynamically) -->
+    <!-- Top Header (notch insets applied dynamically, no timer) -->
     <LinearLayout
         android:id="@+id/headerBar"
         android:layout_width="match_parent"
@@ -23,42 +23,18 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="OnlySub"
+            android:text="@string/app_name"
             android:textColor="@color/text_primary"
             android:textSize="17sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvHeaderWatchTimer"
-            android:layout_width="wrap_content"
-            android:layout_height="30dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_pill_surface"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:paddingHorizontal="8dp"
-            android:text="00:00/30m"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnQuickMemoTop"
+            style="@style/Widget.Dopagakiller.Button"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:paddingHorizontal="10dp"
+            android:layout_height="wrap_content"
             android:text="メモ"
-            android:textColor="@color/text_on_accent"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/accent_primary"
-            app:cornerRadius="8dp" />
+            android:textStyle="bold" />
     </LinearLayout>
 
     <!-- Channel Fetch Banner -->
@@ -173,7 +149,7 @@
                 <EditText
                     android:id="@+id/etFeedSearch"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="38dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_pill_surface"
                     android:hint="絞込"
@@ -196,21 +172,11 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedSelectMode"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Widget.Dopagakiller.OutlinedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:insetLeft="0dp"
-                    android:insetTop="0dp"
-                    android:insetRight="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="8dp"
-                    android:text="選択"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/border_subtle" />
+                    android:text="選択" />
             </LinearLayout>
 
             <LinearLayout
@@ -220,30 +186,24 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="12dp"
-                android:paddingVertical="2dp"
+                android:paddingVertical="4dp"
                 android:visibility="gone">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedSelectAll"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/Widget.Dopagakiller.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="8dp"
+                    android:layout_height="wrap_content"
                     android:text="全選択"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textColor="@color/text_primary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedClearSel"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/Widget.Dopagakiller.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="8dp"
+                    android:layout_height="wrap_content"
                     android:text="解除"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:textColor="@color/text_secondary" />
 
                 <View
                     android:layout_width="0dp"
@@ -252,20 +212,11 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedBatchMp4"
+                    style="@style/Widget.Dopagakiller.Button"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:insetLeft="0dp"
-                    android:insetTop="0dp"
-                    android:insetRight="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
+                    android:layout_height="wrap_content"
                     android:text="MP4保存 (0)"
-                    android:textColor="@color/text_on_accent"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/accent_primary"
-                    app:cornerRadius="8dp" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <HorizontalScrollView
@@ -320,13 +271,14 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnEmptyAddChannel"
+                            style="@style/Widget.Dopagakiller.Button"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:layout_marginTop="12dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:paddingLeft="18dp"
+                            android:paddingRight="18dp"
                             android:text="+ URLから登録"
-                            android:textColor="@color/text_on_accent"
-                            app:backgroundTint="@color/accent_primary"
-                            app:cornerRadius="8dp" />
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </FrameLayout>
             </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
@@ -359,25 +311,20 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnBackupChannels"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/Widget.Dopagakiller.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="8dp"
+                    android:layout_height="wrap_content"
                     android:text="JSON"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:textColor="@color/text_secondary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAddChannel"
+                    style="@style/Widget.Dopagakiller.Button"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
                     android:text="+ 登録"
-                    android:textColor="@color/text_on_accent"
-                    android:textSize="12sp"
-                    app:backgroundTint="@color/accent_primary"
-                    app:cornerRadius="8dp" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <TextView
@@ -425,13 +372,11 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnNewMemoTab"
+                    style="@style/Widget.Dopagakiller.Button"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="wrap_content"
                     android:text="+ 新規"
-                    android:textColor="@color/text_on_accent"
-                    android:textSize="12sp"
-                    app:backgroundTint="@color/accent_primary"
-                    app:cornerRadius="8dp" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <EditText
@@ -466,7 +411,7 @@
                 android:layout_weight="1" />
         </LinearLayout>
 
-        <!-- TAB 4: GUARD / SETTINGS -->
+        <!-- TAB 4: SETTINGS (no daily timer) -->
         <ScrollView
             android:id="@+id/pageGuard"
             android:layout_width="match_parent"
@@ -479,27 +424,10 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <TextView
-                    android:id="@+id/tvGuardTodaySummary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_surface"
-                    android:padding="10dp"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupGuardLimit"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    app:singleSelection="true" />
-
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/swExcludeShorts"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
                     android:text="Shorts 除外"
                     android:textColor="@color/text_primary" />
 
@@ -527,7 +455,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="12dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -541,7 +469,7 @@
                     <SeekBar
                         android:id="@+id/sbGuardDefaultSpeed"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
+                        android:layout_height="34dp"
                         android:layout_marginHorizontal="8dp"
                         android:layout_weight="1"
                         android:max="95"
@@ -558,17 +486,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnResetGuardTimer"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="38dp"
-                    android:layout_marginTop="12dp"
-                    android:text="タイマーリセット"
-                    android:textColor="@color/text_secondary"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/border_subtle" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

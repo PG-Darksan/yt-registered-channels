@@ -117,7 +117,6 @@ data class AntiDopamineSettings(
     val excludeShorts: Boolean = true,
     val grayscaleThumbnails: Boolean = true,
     val hideThumbnailsCompletely: Boolean = false,
-    val dailyLimitMinutes: Int = 30,
     val defaultPlaybackRate: Float = 1.5f,
     val applyRateToAds: Boolean = true
 )

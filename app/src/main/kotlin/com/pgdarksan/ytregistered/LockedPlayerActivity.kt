@@ -5,9 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.os.CountDownTimer
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -51,30 +48,11 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var videoTitle = ""
 
     private var playbackRate = 1.5f
-    private var isPlaying = false
     private var isAdPlaying = false
-    private var isResumed = false
     private var downloadJob: Job? = null
 
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
-    private var cooldownTimer: CountDownTimer? = null
-
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val watchTick = object : Runnable {
-        override fun run() {
-            if (isResumed) {
-                if (isPlaying && b.playerCooldownOverlay.visibility != View.VISIBLE) {
-                    prefs.watchTimeTracker.addWatchedSeconds(1)
-                }
-                updateWatchTimerUi()
-                if (prefs.watchTimeTracker.isLimitExceeded(settings.dailyLimitMinutes)) {
-                    showCooldownOverlay()
-                }
-            }
-            mainHandler.postDelayed(this, 1000L)
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,13 +83,7 @@ class LockedPlayerActivity : AppCompatActivity() {
         setupControls()
         setupBackHandler()
         updateSpeedUi(syncBar = true)
-        updateWatchTimerUi()
-
-        if (prefs.watchTimeTracker.isLimitExceeded(settings.dailyLimitMinutes)) {
-            showCooldownOverlay()
-        } else {
-            loadAuthorizedVideo()
-        }
+        loadAuthorizedVideo()
     }
 
     private fun applyNotchInsets() {
@@ -229,17 +201,13 @@ class LockedPlayerActivity : AppCompatActivity() {
         b.sbPlayerSpeedBar.max = TimeFormatter.SLIDER_MAX
         b.sbPlayerSpeedBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    setPlaybackRate(TimeFormatter.sliderProgressToSpeed(progress), syncBar = false)
-                }
+                if (fromUser) setPlaybackRate(TimeFormatter.sliderProgressToSpeed(progress), syncBar = false)
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
 
-        b.btnPlayerSpeed1x.setOnClickListener {
-            setPlaybackRate(1.0f, syncBar = true)
-        }
+        b.btnPlayerSpeed1x.setOnClickListener { setPlaybackRate(1.0f, syncBar = true) }
 
         b.btnPlayerSeekBack.setOnClickListener {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekByScript(-10), null)
@@ -264,8 +232,8 @@ class LockedPlayerActivity : AppCompatActivity() {
                                 context = this@LockedPlayerActivity,
                                 videoId = videoId,
                                 title = videoTitle.ifBlank { videoId },
-                                channelName = channelName.ifBlank { "OnlySub" },
-                                appFolderName = "OnlySub",
+                                channelName = channelName.ifBlank { "Dopagakiller" },
+                                appFolderName = "Dopagakiller",
                                 quality = qualities[chosen]
                             ) { _, _ -> }
                             Toast.makeText(this@LockedPlayerActivity, "MP4保存完了", Toast.LENGTH_SHORT).show()
@@ -287,14 +255,6 @@ class LockedPlayerActivity : AppCompatActivity() {
 
         b.btnPlayerMemoList.setOnClickListener {
             MemoListBottomSheet.show(this, prefs.memoRepository)
-        }
-
-        b.btnPlayerCooldownClose.setOnClickListener { finish() }
-        b.btnPlayerCooldownExtend.setOnClickListener {
-            prefs.watchTimeTracker.grantExtensionMinutes(10)
-            b.playerCooldownOverlay.visibility = View.GONE
-            updateWatchTimerUi()
-            if (b.playerWebView.url.isNullOrBlank()) loadAuthorizedVideo()
         }
     }
 
@@ -322,21 +282,9 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     private fun updateSpeedUi(syncBar: Boolean) {
-        if (syncBar) {
-            b.sbPlayerSpeedBar.progress = TimeFormatter.speedToSliderProgress(playbackRate)
-        }
+        if (syncBar) b.sbPlayerSpeedBar.progress = TimeFormatter.speedToSliderProgress(playbackRate)
         val label = TimeFormatter.formatRate(playbackRate)
         b.tvPlayerSpeedBadge.text = if (isAdPlaying && settings.applyRateToAds) "広告 $label" else label
-    }
-
-    private fun updateWatchTimerUi() {
-        val watched = TimeFormatter.formatDurationShort(prefs.watchTimeTracker.getWatchedSecondsToday())
-        b.tvPlayerWatchTimer.text = if (settings.dailyLimitMinutes <= 0) {
-            watched
-        } else {
-            val effMin = prefs.watchTimeTracker.effectiveLimitSeconds(settings.dailyLimitMinutes) / 60
-            "$watched/${effMin}m"
-        }
     }
 
     private fun injectLockdown() {
@@ -350,42 +298,18 @@ class LockedPlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun showCooldownOverlay() {
-        if (b.playerCooldownOverlay.visibility == View.VISIBLE) return
-        b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
-        b.playerCooldownOverlay.visibility = View.VISIBLE
-        b.btnPlayerCooldownExtend.isEnabled = false
-        cooldownTimer?.cancel()
-        cooldownTimer = object : CountDownTimer(5000L, 1000L) {
-            override fun onTick(millisUntilFinished: Long) {
-                b.btnPlayerCooldownExtend.text = "${(millisUntilFinished / 1000L) + 1}秒待機..."
-            }
-            override fun onFinish() {
-                b.btnPlayerCooldownExtend.isEnabled = true
-                b.btnPlayerCooldownExtend.text = "+10分延長"
-            }
-        }.start()
-    }
-
     override fun onResume() {
         super.onResume()
-        isResumed = true
         b.playerWebView.onResume()
-        mainHandler.removeCallbacks(watchTick)
-        mainHandler.postDelayed(watchTick, 1000L)
     }
 
     override fun onPause() {
-        isResumed = false
-        mainHandler.removeCallbacks(watchTick)
         b.playerWebView.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
         downloadJob?.cancel()
-        cooldownTimer?.cancel()
-        mainHandler.removeCallbacksAndMessages(null)
         b.playerWebView.destroy()
         super.onDestroy()
     }
@@ -396,7 +320,6 @@ class LockedPlayerActivity : AppCompatActivity() {
             try {
                 val obj = JSONObject(jsonStr)
                 val ad = obj.optBoolean("isAd", false)
-                isPlaying = obj.optBoolean("isPlaying", false)
                 if (ad != isAdPlaying) {
                     isAdPlaying = ad
                     runOnUiThread { updateSpeedUi(syncBar = false) }
