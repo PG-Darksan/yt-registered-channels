@@ -3,6 +3,12 @@ package com.pgdarksan.ytregistered.data
 import org.json.JSONObject
 import java.util.UUID
 
+enum class Mp4Quality(val label: String, val maxHeight: Int) {
+    STANDARD_360P("標準 MP4 (360p・高速)", 360),
+    HD_720P("高画質 MP4 (最大720p)", 720),
+    FULL_HD_1080P("最高画質 MP4 (最大1080p)", 1080)
+}
+
 data class RegisteredChannel(
     val channelId: String,
     val name: String,
@@ -43,7 +49,10 @@ data class FeedVideo(
     val publishedEpochMs: Long,
     val thumbnailUrl: String,
     val linkUrl: String,
-    val isShortCandidate: Boolean = false
+    val isShortCandidate: Boolean = false,
+    val durationText: String = "",
+    val publishedDisplayText: String = "",
+    val sortOrder: Int = 0
 ) {
     fun watchUrl(startSec: Int = 0): String {
         val base = "https://m.youtube.com/watch?v=$videoId"
@@ -60,6 +69,9 @@ data class FeedVideo(
         put("thumbnailUrl", thumbnailUrl)
         put("linkUrl", linkUrl)
         put("isShortCandidate", isShortCandidate)
+        put("durationText", durationText)
+        put("publishedDisplayText", publishedDisplayText)
+        put("sortOrder", sortOrder)
     }
 
     companion object {
@@ -72,7 +84,10 @@ data class FeedVideo(
             publishedEpochMs = obj.optLong("publishedEpochMs", 0L),
             thumbnailUrl = obj.optString("thumbnailUrl", ""),
             linkUrl = obj.optString("linkUrl", ""),
-            isShortCandidate = obj.optBoolean("isShortCandidate", false)
+            isShortCandidate = obj.optBoolean("isShortCandidate", false),
+            durationText = obj.optString("durationText", ""),
+            publishedDisplayText = obj.optString("publishedDisplayText", ""),
+            sortOrder = obj.optInt("sortOrder", 0)
         )
     }
 }

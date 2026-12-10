@@ -13,10 +13,14 @@ import kotlinx.coroutines.CoroutineScope
 class FeedAdapter(
     private val scope: CoroutineScope,
     private val onClickVideo: (FeedVideo) -> Unit,
-    private val onClickMemo: (FeedVideo) -> Unit
+    private val onClickMp4: (FeedVideo) -> Unit,
+    private val onClickMemo: (FeedVideo) -> Unit,
+    private val onSelectionChanged: (Int) -> Unit
 ) : RecyclerView.Adapter<FeedAdapter.VH>() {
 
     private val items = mutableListOf<FeedVideo>()
+    private val selectedIds = linkedSetOf<String>()
+    private var selectionMode = false
     private var watchedIds: Set<String> = emptySet()
     private var grayscaleThumbs = true
     private var hideThumbs = false
@@ -32,8 +36,37 @@ class FeedAdapter(
         watchedIds = watched
         grayscaleThumbs = grayscale
         hideThumbs = hideThumbnails
+        val validIds = videos.map { it.videoId }.toSet()
+        selectedIds.retainAll(validIds)
         notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
     }
+
+    fun setSelectionMode(enabled: Boolean) {
+        selectionMode = enabled
+        if (!enabled) selectedIds.clear()
+        notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
+    fun isSelectionMode(): Boolean = selectionMode
+
+    fun selectAll() {
+        selectionMode = true
+        selectedIds.clear()
+        items.forEach { selectedIds.add(it.videoId) }
+        notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
+    fun clearSelection() {
+        selectedIds.clear()
+        notifyDataSetChanged()
+        onSelectionChanged(0)
+    }
+
+    fun getSelectedItems(): List<FeedVideo> =
+        items.filter { it.videoId in selectedIds }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val b = ItemFeedVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
@@ -47,20 +80,53 @@ class FeedAdapter(
         val b = holder.b
         b.tvVideoTitle.text = video.title
         b.tvChannelName.text = video.channelName
-        b.tvPublished.text = TimeFormatter.formatRelativeDate(video.publishedEpochMs)
+        b.tvPublished.text = video.publishedDisplayText.ifBlank {
+            TimeFormatter.formatRelativeDate(video.publishedEpochMs)
+        }
 
         val watched = video.videoId in watchedIds
         b.tvWatchedBadge.visibility = if (watched) View.VISIBLE else View.GONE
         b.root.alpha = if (watched) 0.72f else 1.0f
 
         if (hideThumbs) {
-            b.ivThumb.visibility = View.GONE
+            b.thumbContainer.visibility = View.GONE
         } else {
-            b.ivThumb.visibility = View.VISIBLE
+            b.thumbContainer.visibility = View.VISIBLE
             ThumbnailLoader.load(scope, b.ivThumb, video.thumbnailUrl, grayscale = grayscaleThumbs)
+            if (video.durationText.isNotBlank()) {
+                b.tvFeedDuration.visibility = View.VISIBLE
+                b.tvFeedDuration.text = video.durationText
+            } else {
+                b.tvFeedDuration.visibility = View.GONE
+            }
         }
 
-        b.root.setOnClickListener { onClickVideo(video) }
+        b.cbSelectFeedVideo.visibility = if (selectionMode) View.VISIBLE else View.GONE
+        b.cbSelectFeedVideo.setOnCheckedChangeListener(null)
+        b.cbSelectFeedVideo.isChecked = video.videoId in selectedIds
+        b.cbSelectFeedVideo.setOnCheckedChangeListener { _, checked ->
+            if (checked) selectedIds.add(video.videoId) else selectedIds.remove(video.videoId)
+            onSelectionChanged(selectedIds.size)
+        }
+
+        b.root.setOnClickListener {
+            if (selectionMode) {
+                b.cbSelectFeedVideo.isChecked = !b.cbSelectFeedVideo.isChecked
+            } else {
+                onClickVideo(video)
+            }
+        }
+        b.root.setOnLongClickListener {
+            if (!selectionMode) {
+                selectionMode = true
+                selectedIds.add(video.videoId)
+                notifyDataSetChanged()
+                onSelectionChanged(selectedIds.size)
+            }
+            true
+        }
+
+        b.btnFeedMp4.setOnClickListener { onClickMp4(video) }
         b.btnFeedMemo.setOnClickListener { onClickMemo(video) }
     }
 

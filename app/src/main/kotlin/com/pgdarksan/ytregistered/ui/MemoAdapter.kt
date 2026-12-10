@@ -52,7 +52,7 @@ class MemoAdapter(
             val ch = if (m.channelName.isNotBlank()) "[${m.channelName}] " else ""
             val ts = if (m.timestampSeconds >= 0) " @ ${TimeFormatter.formatTimestamp(m.timestampSeconds)}" else ""
             b.tvMemoItemVideoJump.visibility = View.VISIBLE
-            b.tvMemoItemVideoJump.text = "▶ $ch${m.videoTitle.ifBlank { m.videoId }}$ts"
+            b.tvMemoItemVideoJump.text = "再生: $ch${m.videoTitle.ifBlank { m.videoId }}$ts"
             b.tvMemoItemVideoJump.setOnClickListener { onJumpVideo(m) }
         } else {
             b.tvMemoItemVideoJump.visibility = View.GONE

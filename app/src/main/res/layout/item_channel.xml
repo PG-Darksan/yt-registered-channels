@@ -21,7 +21,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -35,11 +35,25 @@
             android:textSize="11sp" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/btnChannelFetchAll"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_pill_surface"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="5dp"
+        android:text="全動画"
+        android:textColor="@color/text_primary"
+        android:textSize="11sp" />
+
     <com.google.android.material.materialswitch.MaterialSwitch
         android:id="@+id/swChannelEnabled"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="6dp" />
+        android:layout_marginEnd="4dp" />
 
     <TextView
         android:id="@+id/btnChannelDelete"
@@ -47,7 +61,7 @@
         android:layout_height="wrap_content"
         android:clickable="true"
         android:focusable="true"
-        android:padding="8dp"
+        android:padding="6dp"
         android:text="削除"
         android:textColor="@color/accent_danger"
         android:textSize="12sp" />

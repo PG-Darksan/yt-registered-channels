@@ -18,7 +18,10 @@ class VideoCacheRepository(private val store: KeyValueStore) {
                         add(video)
                     }
                 }
-            }.sortedByDescending { it.publishedEpochMs }
+            }.sortedWith(
+                compareByDescending<FeedVideo> { it.publishedEpochMs }
+                    .thenBy { it.sortOrder }
+            )
         } catch (_: Exception) {
             emptyList()
         }
@@ -28,8 +31,11 @@ class VideoCacheRepository(private val store: KeyValueStore) {
         val filtered = videos
             .filter { it.videoId.isNotBlank() && it.channelId in allowedChannelIds }
             .distinctBy { it.videoId }
-            .sortedByDescending { it.publishedEpochMs }
-            .take(400)
+            .sortedWith(
+                compareByDescending<FeedVideo> { it.publishedEpochMs }
+                    .thenBy { it.sortOrder }
+            )
+            .take(5000)
         val arr = JSONArray()
         filtered.forEach { arr.put(it.toJson()) }
         store.putString(KEY_CACHE, arr.toString())
@@ -46,7 +52,7 @@ class VideoCacheRepository(private val store: KeyValueStore) {
         val list = getWatchedVideoIds().toMutableList()
         list.remove(videoId)
         list.add(0, videoId)
-        store.putString(KEY_WATCHED, list.take(500).joinToString(","))
+        store.putString(KEY_WATCHED, list.take(1000).joinToString(","))
     }
 
     companion object {

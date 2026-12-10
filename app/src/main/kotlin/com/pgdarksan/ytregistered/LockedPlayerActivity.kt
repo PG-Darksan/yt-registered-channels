@@ -17,19 +17,26 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import com.pgdarksan.ytregistered.data.AntiDopamineSettings
 import com.pgdarksan.ytregistered.data.AppPrefs
+import com.pgdarksan.ytregistered.data.Mp4Quality
 import com.pgdarksan.ytregistered.databinding.ActivityLockedPlayerBinding
 import com.pgdarksan.ytregistered.logic.LockedPlayerScriptBuilder
 import com.pgdarksan.ytregistered.logic.TimeFormatter
 import com.pgdarksan.ytregistered.logic.WhitelistGuard
+import com.pgdarksan.ytregistered.network.Mp4Downloader
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
 import com.pgdarksan.ytregistered.ui.MemoListBottomSheet
 import com.pgdarksan.ytregistered.ui.VideoMemoContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class LockedPlayerActivity : AppCompatActivity() {
@@ -49,6 +56,7 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var isPlaying = false
     private var isAdPlaying = false
     private var isResumed = false
+    private var downloadJob: Job? = null
 
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -73,8 +81,11 @@ class LockedPlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         b = ActivityLockedPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
+
+        applyNotchInsets()
 
         prefs = AppPrefs(this)
         settings = prefs.loadAntiDopamineSettings()
@@ -86,7 +97,6 @@ class LockedPlayerActivity : AppCompatActivity() {
         videoTitle = intent.getStringExtra(EXTRA_VIDEO_TITLE).orEmpty()
         startSeconds = intent.getIntExtra(EXTRA_START_SEC, 0).coerceAtLeast(0)
 
-        // Hard whitelist gate: refuse to open if channel is not locally registered
         if (videoId.isBlank() || channelId.isBlank() || !prefs.channelRepository.isRegistered(channelId)) {
             Toast.makeText(this, "登録済みチャンネルの動画以外は再生できません", Toast.LENGTH_LONG).show()
             finish()
@@ -95,7 +105,7 @@ class LockedPlayerActivity : AppCompatActivity() {
 
         prefs.videoCacheRepository.markWatched(videoId)
 
-        b.tvPlayerChannelBadge.text = "🔒 $channelName（登録チャンネル限定）"
+        b.tvPlayerChannelBadge.text = "$channelName（登録チャンネル限定）"
         b.tvPlayerVideoTitle.text = videoTitle.ifBlank { videoId }
 
         setupWebView()
@@ -113,6 +123,38 @@ class LockedPlayerActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun applyNotchInsets() {
+        val topBase = dp(6)
+        val sideBase = dp(8)
+        val bottomBase = dp(6)
+
+        ViewCompat.setOnApplyWindowInsetsListener(b.playerRootContainer) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomInset = maxOf(bars.bottom, ime.bottom)
+
+            b.playerTopBar.setPadding(
+                sideBase + bars.left,
+                topBase + bars.top,
+                sideBase + bars.right,
+                topBase
+            )
+            b.playerBottomBar.setPadding(
+                dp(6) + bars.left,
+                bottomBase,
+                dp(6) + bars.right,
+                bottomBase + bottomInset
+            )
+            b.playerContentFrame.setPadding(bars.left, 0, bars.right, 0)
+            insets
+        }
+        ViewCompat.requestApplyInsets(b.playerRootContainer)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun loadAuthorizedVideo() {
         val url = if (startSeconds > 0) {
@@ -188,6 +230,7 @@ class LockedPlayerActivity : AppCompatActivity() {
                 b.playerFullscreenContainer.visibility = View.VISIBLE
                 b.playerTopBar.visibility = View.GONE
                 b.playerBottomBar.visibility = View.GONE
+                b.playerContentFrame.setPadding(0, 0, 0, 0)
                 setFullscreenImmersive(true)
             }
 
@@ -207,6 +250,7 @@ class LockedPlayerActivity : AppCompatActivity() {
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
         setFullscreenImmersive(false)
+        ViewCompat.requestApplyInsets(b.playerRootContainer)
     }
 
     private fun setFullscreenImmersive(fullscreen: Boolean) {
@@ -242,6 +286,39 @@ class LockedPlayerActivity : AppCompatActivity() {
         b.tvPlayerSpeedBadge.setOnLongClickListener {
             setPlaybackRate(1.0f)
             true
+        }
+
+        b.btnPlayerDownloadMp4.setOnClickListener {
+            if (downloadJob?.isActive == true) {
+                Toast.makeText(this, "すでにMP4保存を実行中です", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val qualities = Mp4Quality.entries.toTypedArray()
+            val labels = qualities.map { it.label }.toTypedArray()
+            var chosen = 1
+            AlertDialog.Builder(this)
+                .setTitle("この動画をMP4で保存")
+                .setSingleChoiceItems(labels, chosen) { _, w -> chosen = w }
+                .setPositiveButton("保存") { _, _ ->
+                    downloadJob = lifecycleScope.launch {
+                        Toast.makeText(this@LockedPlayerActivity, "MP4ダウンロードを開始しました", Toast.LENGTH_SHORT).show()
+                        try {
+                            val path = Mp4Downloader.downloadVideoAsMp4(
+                                context = this@LockedPlayerActivity,
+                                videoId = videoId,
+                                title = videoTitle.ifBlank { videoId },
+                                channelName = channelName.ifBlank { "OnlySub" },
+                                appFolderName = "OnlySub",
+                                quality = qualities[chosen]
+                            ) { _, _ -> }
+                            Toast.makeText(this@LockedPlayerActivity, "保存完了: $path", Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this@LockedPlayerActivity, "保存失敗: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                .setNegativeButton("キャンセル", null)
+                .show()
         }
 
         b.btnPlayerWriteMemo.setOnClickListener {
@@ -288,9 +365,7 @@ class LockedPlayerActivity : AppCompatActivity() {
             prefs.watchTimeTracker.grantExtensionMinutes(10)
             b.playerCooldownOverlay.visibility = View.GONE
             updateWatchTimerUi()
-            if (b.playerWebView.url.isNullOrBlank()) {
-                loadAuthorizedVideo()
-            }
+            if (b.playerWebView.url.isNullOrBlank()) loadAuthorizedVideo()
             Toast.makeText(this, "+10分延長しました", Toast.LENGTH_SHORT).show()
         }
 
@@ -303,11 +378,7 @@ class LockedPlayerActivity : AppCompatActivity() {
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (customFullscreenView != null) {
-                    exitFullscreen()
-                } else {
-                    finish()
-                }
+                if (customFullscreenView != null) exitFullscreen() else finish()
             }
         })
     }
@@ -403,6 +474,7 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        downloadJob?.cancel()
         cooldownTimer?.cancel()
         deliberateTimer?.cancel()
         mainHandler.removeCallbacksAndMessages(null)

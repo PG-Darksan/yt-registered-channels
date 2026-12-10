@@ -50,7 +50,7 @@ object MemoEditorBottomSheet {
             b.cbAttachVideo.isChecked = existing == null || existing.videoId.isNotBlank()
             val tsText = if (ts >= 0) " @ ${TimeFormatter.formatTimestamp(ts)}" else ""
             val chPrefix = if (chName.isNotBlank()) "[$chName] " else ""
-            b.tvAttachedVideo.text = "🎬 $chPrefix${vTitle.ifBlank { vid }}$tsText"
+            b.tvAttachedVideo.text = "動画: $chPrefix${vTitle.ifBlank { vid }}$tsText"
             b.tvAttachedVideo.visibility = if (b.cbAttachVideo.isChecked) View.VISIBLE else View.GONE
             b.cbAttachVideo.setOnCheckedChangeListener { _, checked ->
                 b.tvAttachedVideo.visibility = if (checked) View.VISIBLE else View.GONE

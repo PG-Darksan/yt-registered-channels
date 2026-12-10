@@ -7,6 +7,7 @@ import com.pgdarksan.ytregistered.data.RegisteredChannel
 import com.pgdarksan.ytregistered.databinding.ItemChannelBinding
 
 class ChannelAdapter(
+    private val onFetchAllVideos: (RegisteredChannel) -> Unit,
     private val onToggleEnabled: (RegisteredChannel, Boolean) -> Unit,
     private val onDelete: (RegisteredChannel) -> Unit
 ) : RecyclerView.Adapter<ChannelAdapter.VH>() {
@@ -37,6 +38,7 @@ class ChannelAdapter(
         }
         b.tvChannelItemId.text = sub
 
+        b.btnChannelFetchAll.setOnClickListener { onFetchAllVideos(ch) }
         b.swChannelEnabled.setOnCheckedChangeListener(null)
         b.swChannelEnabled.isChecked = ch.enabled
         b.swChannelEnabled.setOnCheckedChangeListener { _, checked ->

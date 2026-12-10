@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_primary"
     android:orientation="vertical">
 
-    <!-- Top Header -->
+    <!-- Top Header (notch/cutout insets applied dynamically in MainActivity) -->
     <LinearLayout
+        android:id="@+id/headerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_surface"
@@ -49,8 +51,8 @@
             android:focusable="true"
             android:gravity="center"
             android:paddingHorizontal="10dp"
-            android:text="🛡 00:00"
-            android:textColor="@color/accent_primary"
+            android:text="00:00/30m"
+            android:textColor="@color/text_secondary"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -64,16 +66,106 @@
             android:insetBottom="0dp"
             android:minWidth="0dp"
             android:paddingHorizontal="10dp"
-            android:text="✎ メモ"
+            android:text="メモ"
             android:textColor="@color/text_on_accent"
             android:textSize="12sp"
             android:textStyle="bold"
             app:backgroundTint="@color/accent_primary"
-            app:cornerRadius="10dp" />
+            app:cornerRadius="8dp" />
+    </LinearLayout>
+
+    <!-- Live Channel Full-Fetch Progress Banner -->
+    <LinearLayout
+        android:id="@+id/channelFetchBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/bg_surface_elevated"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvChannelFetchStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="チャンネル全動画を取得中..."
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btnStopChannelFetch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:text="停止"
+            android:textColor="@color/accent_danger"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Live Batch MP4 Download Progress Banner -->
+    <LinearLayout
+        android:id="@+id/downloadProgressBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/bg_surface_elevated"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvDownloadStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="MP4保存中..."
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnCancelDownload"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:text="中止"
+                android:textColor="@color/accent_danger"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/pbBatchDownload"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progressTint="@color/accent_primary" />
     </LinearLayout>
 
     <!-- Tab Pages Container -->
     <FrameLayout
+        android:id="@+id/tabContentContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -98,17 +190,17 @@
                 <EditText
                     android:id="@+id/etFeedSearch"
                     android:layout_width="0dp"
-                    android:layout_height="40dp"
+                    android:layout_height="38dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_pill_surface"
-                    android:hint="登録済みチャンネル内のみ検索..."
+                    android:hint="登録チャンネル取得済み内を絞込..."
                     android:inputType="text"
                     android:maxLines="1"
-                    android:paddingHorizontal="12dp"
+                    android:paddingHorizontal="10dp"
                     android:singleLine="true"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipUnwatchedOnly"
@@ -117,7 +209,81 @@
                     android:layout_marginStart="6dp"
                     android:checkable="true"
                     android:text="未視聴"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFeedSelectMode"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="6dp"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="選択"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp"
+                    app:cornerRadius="8dp"
+                    app:strokeColor="@color/border_subtle" />
+            </LinearLayout>
+
+            <!-- Batch Selection Action Row -->
+            <LinearLayout
+                android:id="@+id/feedBatchRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFeedSelectAll"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="全選択"
+                    android:textColor="@color/text_primary"
                     android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFeedClearSel"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="解除"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFeedBatchMp4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="MP4一括保存 (0)"
+                    android:textColor="@color/text_on_accent"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/accent_primary"
+                    app:cornerRadius="8dp" />
             </LinearLayout>
 
             <HorizontalScrollView
@@ -163,16 +329,9 @@
                         android:visibility="gone">
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="📺"
-                            android:textSize="44sp" />
-
-                        <TextView
                             android:id="@+id/tvEmptyFeedTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
                             android:gravity="center"
                             android:text="まだチャンネルが登録されていません"
                             android:textColor="@color/text_primary"
@@ -183,9 +342,9 @@
                             android:id="@+id/tvEmptyFeedDesc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="8dp"
                             android:gravity="center"
-                            android:text="ログイン不要で好きなチャンネルを登録すると、\nそのチャンネルの最新動画だけがここに表示されます。"
+                            android:text="外部からチャンネルURLまたは動画URLを貼り付けて登録すると、\nそのチャンネルの全動画だけがここに表示されます。"
                             android:textColor="@color/text_secondary"
                             android:textSize="13sp" />
 
@@ -194,10 +353,10 @@
                             android:layout_width="wrap_content"
                             android:layout_height="44dp"
                             android:layout_marginTop="16dp"
-                            android:text="+ 最初のチャンネルを登録"
+                            android:text="+ リンクからチャンネルを登録"
                             android:textColor="@color/text_on_accent"
                             app:backgroundTint="@color/accent_primary"
-                            app:cornerRadius="12dp" />
+                            app:cornerRadius="10dp" />
                     </LinearLayout>
                 </FrameLayout>
             </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
@@ -236,26 +395,26 @@
                     android:minWidth="0dp"
                     android:paddingHorizontal="8dp"
                     android:text="JSON入出力"
-                    android:textColor="@color/accent_secondary"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAddChannel"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="4dp"
-                    android:text="+ チャンネル登録"
+                    android:text="+ リンク登録"
                     android:textColor="@color/text_on_accent"
                     android:textSize="12sp"
                     app:backgroundTint="@color/accent_primary"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="8dp" />
             </LinearLayout>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="※ @ハンドル名、チャンネルURL、UC...ID、またはそのチャンネルの動画URLを貼るだけでログイン不要で登録できます。"
+                android:text="外部からコピーしたチャンネルURL・動画URL・@ハンドル・UC ID を貼ると、そのチャンネルの全動画を取得して登録します（YouTube検索は不可）。"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 
@@ -264,7 +423,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="180dp"
                 android:gravity="center"
-                android:text="登録済みチャンネルがありません。\n右上の「+ チャンネル登録」から追加してください。"
+                android:text="登録済みチャンネルがありません。\n右上の「+ リンク登録」から追加してください。"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 android:visibility="gone" />
@@ -310,19 +469,19 @@
                     android:minWidth="0dp"
                     android:paddingHorizontal="8dp"
                     android:text="MDコピー"
-                    android:textColor="@color/accent_secondary"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnNewMemoTab"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="4dp"
                     android:text="+ メモを書く"
                     android:textColor="@color/text_on_accent"
                     android:textSize="12sp"
                     app:backgroundTint="@color/accent_primary"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="8dp" />
             </LinearLayout>
 
             <EditText
@@ -387,16 +546,16 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="🛡 ドパガキ対策 ＆ 視聴環境設定"
-                    android:textColor="@color/accent_primary"
-                    android:textSize="18sp"
+                    android:text="ドパガキ対策 ＆ 視聴環境設定"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="おすすめ・関連動画・未登録チャンネルは構造的に常時遮断されています。"
+                    android:text="YouTube 検索・おすすめ・関連動画・未登録チャンネルは構造的に常時遮断されています。"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -435,7 +594,7 @@
                     android:id="@+id/swExcludeShorts"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="フィードから Shorts（ショート動画）を完全除外"
+                    android:text="フィードから Shorts（ショート動画）を除外"
                     android:textColor="@color/text_primary" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
@@ -463,7 +622,7 @@
                     android:id="@+id/swDeliberatePause"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="動画再生前に3秒間の深呼吸チェックを入れる"
+                    android:text="動画再生前に3秒間の確認を入れる"
                     android:textColor="@color/text_primary" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
@@ -496,7 +655,7 @@
                     android:layout_marginTop="16dp"
                     android:text="本日の視聴タイマーをリセット"
                     android:textColor="@color/text_secondary"
-                    app:cornerRadius="12dp"
+                    app:cornerRadius="10dp"
                     app:strokeColor="@color/border_subtle" />
             </LinearLayout>
         </ScrollView>

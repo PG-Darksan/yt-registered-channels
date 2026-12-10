@@ -179,4 +179,68 @@ class OnlySubCoreTest {
         assertTrue(js.contains("ytm-watch-next-results-renderer"))
         assertTrue(js.contains("HTMLMediaElement.prototype"))
     }
+
+    @Test
+    fun fullChannelParserAndMp4PlannerWork() {
+        val pageJson = org.json.JSONObject(
+            """
+            {
+              "items": [
+                {
+                  "lockupViewModel": {
+                    "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                    "contentId": "K3XG7ndEq74",
+                    "metadata": {
+                      "lockupMetadataViewModel": {
+                        "title": {"content": "Full Channel Lecture"},
+                        "metadata": {
+                          "contentMetadataViewModel": {
+                            "metadataRows": [{"metadataParts": [{"text": {"content": "3日前"}}]}]
+                          }
+                        }
+                      }
+                    },
+                    "contentImage": {
+                      "thumbnailViewModel": {
+                        "overlays": [{"thumbnailBottomOverlayViewModel": {"badges": [{"thumbnailBadgeViewModel": {"text": "18:20"}}]}}],
+                        "image": {"sources": [{"url": "https://i.ytimg.com/vi/K3XG7ndEq74/hqdefault.jpg"}]}
+                      }
+                    }
+                  }
+                },
+                {
+                  "continuationItemRenderer": {
+                    "continuationEndpoint": {"continuationCommand": {"token": "CONT_XYZ"}}
+                  }
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+        val (videos, nextTok) = com.pgdarksan.ytregistered.network.ChannelAllVideosFetcher.parsePageJson(
+            pageJson, "UCAuUUnT6oDeKwE6v1NGQxug", "TED"
+        )
+        assertEquals(1, videos.size)
+        assertEquals("Full Channel Lecture", videos[0].title)
+        assertEquals("18:20", videos[0].durationText)
+        assertEquals("CONT_XYZ", nextTok)
+
+        val sd = org.json.JSONObject(
+            """
+            {
+              "formats": [{"itag": 18, "height": 360, "mimeType": "video/mp4", "url": "https://example.com/360.mp4"}],
+              "adaptiveFormats": [
+                {"itag": 136, "height": 720, "mimeType": "video/mp4; codecs=\"avc1.4d401f\"", "url": "https://example.com/720.mp4"},
+                {"itag": 140, "bitrate": 130000, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "url": "https://example.com/aud.m4a"}
+              ]
+            }
+            """.trimIndent()
+        )
+        val plan = com.pgdarksan.ytregistered.network.Mp4Downloader.selectBestStreamPlan(
+            sd, com.pgdarksan.ytregistered.data.Mp4Quality.HD_720P, "ua"
+        )
+        assertEquals("https://example.com/720.mp4", plan?.adaptiveVideoUrl)
+        assertEquals("https://example.com/aud.m4a", plan?.adaptiveAudioUrl)
+        assertEquals("Clean_Name", com.pgdarksan.ytregistered.network.Mp4Downloader.sanitizeFileName("Clean/Name:*?"))
+    }
 }
