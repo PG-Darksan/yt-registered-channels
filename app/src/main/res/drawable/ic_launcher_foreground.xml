@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shield silhouette with play triangle inside -->
+    <path
+        android:fillColor="#ECFDF5"
+        android:pathData="M54,22 L78,31 V53 C78,68 67,80 54,86 C41,80 30,68 30,53 V31 Z" />
+    <path
+        android:fillColor="#065F46"
+        android:pathData="M47,42 L66,53 L47,64 Z" />
+</vector>

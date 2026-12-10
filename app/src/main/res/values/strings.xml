@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OnlySub</string>
+    <string name="tab_feed">フィード</string>
+    <string name="tab_channels">チャンネル</string>
+    <string name="tab_memos">メモ一覧</string>
+    <string name="tab_guard">ドパガキ対策</string>
+</resources>

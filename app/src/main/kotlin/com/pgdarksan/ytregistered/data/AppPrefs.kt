@@ -1,0 +1,50 @@
+package com.pgdarksan.ytregistered.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
+    override fun getString(key: String, default: String): String = prefs.getString(key, default) ?: default
+    override fun putString(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+    override fun getInt(key: String, default: Int): Int = prefs.getInt(key, default)
+    override fun putInt(key: String, value: Int) { prefs.edit().putInt(key, value).apply() }
+    override fun getFloat(key: String, default: Float): Float = prefs.getFloat(key, default)
+    override fun putFloat(key: String, value: Float) { prefs.edit().putFloat(key, value).apply() }
+    override fun getBoolean(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
+    override fun putBoolean(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply() }
+}
+
+class AppPrefs(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("onlysub_prefs_v1", Context.MODE_PRIVATE)
+
+    val store: KeyValueStore = SharedPrefsStore(prefs)
+    val channelRepository = ChannelRepository(store)
+    val videoCacheRepository = VideoCacheRepository(store)
+    val memoRepository = MemoRepository(store)
+    val watchTimeTracker = WatchTimeTracker(store)
+
+    fun loadAntiDopamineSettings(): AntiDopamineSettings = AntiDopamineSettings(
+        excludeShorts = store.getBoolean("os_exclude_shorts", true),
+        grayscaleThumbnails = store.getBoolean("os_grayscale_thumbs", true),
+        hideThumbnailsCompletely = store.getBoolean("os_hide_thumbs", false),
+        hideCommentsAndMetrics = store.getBoolean("os_hide_comments", true),
+        dailyLimitMinutes = store.getInt("os_daily_limit_min", 30).coerceIn(0, 600),
+        deliberatePauseBeforeWatch = store.getBoolean("os_deliberate_pause", false),
+        defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f).coerceIn(0.25f, 16.0f),
+        applyRateToAds = store.getBoolean("os_apply_rate_ads", true)
+    )
+
+    fun saveAntiDopamineSettings(s: AntiDopamineSettings) {
+        prefs.edit()
+            .putBoolean("os_exclude_shorts", s.excludeShorts)
+            .putBoolean("os_grayscale_thumbs", s.grayscaleThumbnails)
+            .putBoolean("os_hide_thumbs", s.hideThumbnailsCompletely)
+            .putBoolean("os_hide_comments", s.hideCommentsAndMetrics)
+            .putInt("os_daily_limit_min", s.dailyLimitMinutes)
+            .putBoolean("os_deliberate_pause", s.deliberatePauseBeforeWatch)
+            .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(0.25f, 16.0f))
+            .putBoolean("os_apply_rate_ads", s.applyRateToAds)
+            .apply()
+    }
+}
