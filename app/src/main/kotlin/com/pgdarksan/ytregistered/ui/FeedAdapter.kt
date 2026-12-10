@@ -1,6 +1,8 @@
 package com.pgdarksan.ytregistered.ui
 
+import android.annotation.SuppressLint
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -15,6 +17,8 @@ class FeedAdapter(
     private val onClickVideo: (FeedVideo) -> Unit,
     private val onClickMp4: (FeedVideo) -> Unit,
     private val onClickMemo: (FeedVideo) -> Unit,
+    private val onDeleteVideo: (FeedVideo) -> Unit,
+    private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
     private val onSelectionChanged: (Int) -> Unit
 ) : RecyclerView.Adapter<FeedAdapter.VH>() {
 
@@ -40,6 +44,18 @@ class FeedAdapter(
         selectedIds.retainAll(validIds)
         notifyDataSetChanged()
         onSelectionChanged(selectedIds.size)
+    }
+
+    fun getItemAt(position: Int): FeedVideo? = items.getOrNull(position)
+
+    fun moveItem(fromPosition: Int, toPosition: Int): Boolean {
+        if (fromPosition !in items.indices || toPosition !in items.indices || fromPosition == toPosition) {
+            return false
+        }
+        val moved = items.removeAt(fromPosition)
+        items.add(toPosition, moved)
+        notifyItemMoved(fromPosition, toPosition)
+        return true
     }
 
     fun setSelectionMode(enabled: Boolean) {
@@ -75,6 +91,7 @@ class FeedAdapter(
 
     override fun getItemCount(): Int = items.size
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onBindViewHolder(holder: VH, position: Int) {
         val video = items[position]
         val b = holder.b
@@ -99,6 +116,14 @@ class FeedAdapter(
             } else {
                 b.tvFeedDuration.visibility = View.GONE
             }
+        }
+
+        b.ivFeedDragHandle.visibility = if (selectionMode) View.GONE else View.VISIBLE
+        b.ivFeedDragHandle.setOnTouchListener { _, event ->
+            if (!selectionMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                onStartDrag(holder)
+            }
+            false
         }
 
         b.cbSelectFeedVideo.visibility = if (selectionMode) View.VISIBLE else View.GONE
@@ -128,6 +153,7 @@ class FeedAdapter(
 
         b.btnFeedMp4.setOnClickListener { onClickMp4(video) }
         b.btnFeedMemo.setOnClickListener { onClickMemo(video) }
+        b.btnFeedDelete.setOnClickListener { onDeleteVideo(video) }
     }
 
     class VH(val b: ItemFeedVideoBinding) : RecyclerView.ViewHolder(b.root)

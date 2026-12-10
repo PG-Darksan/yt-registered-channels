@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Dopagakiller</string>
+    <string name="app_name">dopagakigoroshi</string>
+    <string name="url_input_hint">URL / @handle を貼付</string>
     <string name="tab_feed">動画</string>
     <string name="tab_channels">チャンネル</string>
     <string name="tab_memos">メモ</string>

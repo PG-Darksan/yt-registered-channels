@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OnlySub"
+rootProject.name = "dopagakigoroshi"
 include(":app")

@@ -51,6 +51,13 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var isAdPlaying = false
     private var downloadJob: Job? = null
 
+    private var isHeaderCollapsed = false
+    private var isFooterCollapsed = false
+    private var lastTopInset = 0
+    private var lastBottomInset = 0
+    private var lastLeftInset = 0
+    private var lastRightInset = 0
+
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -87,23 +94,43 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     private fun applyNotchInsets() {
-        val topBase = dp(6)
-        val sideBase = dp(8)
-        val bottomBase = dp(6)
-
         ViewCompat.setOnApplyWindowInsetsListener(b.playerRootContainer) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomInset = maxOf(bars.bottom, ime.bottom)
+            lastLeftInset = bars.left
+            lastTopInset = bars.top
+            lastRightInset = bars.right
+            lastBottomInset = maxOf(bars.bottom, ime.bottom)
 
-            b.playerTopBar.setPadding(sideBase + bars.left, topBase + bars.top, sideBase + bars.right, topBase)
-            b.playerBottomBar.setPadding(dp(8) + bars.left, bottomBase, dp(8) + bars.right, bottomBase + bottomInset)
-            b.playerContentFrame.setPadding(bars.left, 0, bars.right, 0)
+            applyBarVisibilityAndInsets()
             insets
         }
         ViewCompat.requestApplyInsets(b.playerRootContainer)
+    }
+
+    private fun applyBarVisibilityAndInsets() {
+        if (customFullscreenView != null) {
+            b.playerTopBar.visibility = View.GONE
+            b.playerBottomBar.visibility = View.GONE
+            b.btnExpandPlayerHeader.visibility = View.GONE
+            b.btnExpandPlayerFooter.visibility = View.GONE
+            b.playerContentFrame.setPadding(0, 0, 0, 0)
+            return
+        }
+
+        b.playerTopBar.visibility = if (isHeaderCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandPlayerHeader.visibility = if (isHeaderCollapsed) View.VISIBLE else View.GONE
+        b.playerBottomBar.visibility = if (isFooterCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandPlayerFooter.visibility = if (isFooterCollapsed) View.VISIBLE else View.GONE
+
+        b.playerTopBar.setPadding(dp(8) + lastLeftInset, dp(6) + lastTopInset, dp(8) + lastRightInset, 0)
+        b.playerBottomBar.setPadding(dp(8) + lastLeftInset, 0, dp(8) + lastRightInset, dp(6) + lastBottomInset)
+
+        val contentTop = if (isHeaderCollapsed) lastTopInset else 0
+        val contentBottom = if (isFooterCollapsed) lastBottomInset else 0
+        b.playerContentFrame.setPadding(lastLeftInset, contentTop, lastRightInset, contentBottom)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -160,9 +187,7 @@ class LockedPlayerActivity : AppCompatActivity() {
                 b.playerFullscreenContainer.removeAllViews()
                 b.playerFullscreenContainer.addView(view)
                 b.playerFullscreenContainer.visibility = View.VISIBLE
-                b.playerTopBar.visibility = View.GONE
-                b.playerBottomBar.visibility = View.GONE
-                b.playerContentFrame.setPadding(0, 0, 0, 0)
+                applyBarVisibilityAndInsets()
                 setFullscreenImmersive(true)
             }
 
@@ -176,12 +201,11 @@ class LockedPlayerActivity : AppCompatActivity() {
         val v = customFullscreenView ?: return
         b.playerFullscreenContainer.removeView(v)
         b.playerFullscreenContainer.visibility = View.GONE
-        b.playerTopBar.visibility = View.VISIBLE
-        b.playerBottomBar.visibility = View.VISIBLE
         customFullscreenView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
         setFullscreenImmersive(false)
+        applyBarVisibilityAndInsets()
         ViewCompat.requestApplyInsets(b.playerRootContainer)
     }
 
@@ -198,7 +222,27 @@ class LockedPlayerActivity : AppCompatActivity() {
     private fun setupControls() {
         b.btnPlayerBack.setOnClickListener { finish() }
 
+        // Collapsible player header & footer
+        b.btnCollapsePlayerHeader.setOnClickListener {
+            isHeaderCollapsed = true
+            applyBarVisibilityAndInsets()
+        }
+        b.btnExpandPlayerHeader.setOnClickListener {
+            isHeaderCollapsed = false
+            applyBarVisibilityAndInsets()
+        }
+        b.btnCollapsePlayerFooter.setOnClickListener {
+            isFooterCollapsed = true
+            applyBarVisibilityAndInsets()
+        }
+        b.btnExpandPlayerFooter.setOnClickListener {
+            isFooterCollapsed = false
+            applyBarVisibilityAndInsets()
+        }
+
+        // Direct speed slider bar with upper limit displayed on right end
         b.sbPlayerSpeedBar.max = TimeFormatter.SLIDER_MAX
+        b.tvPlayerSpeedMax.text = TimeFormatter.formatRate(TimeFormatter.MAX_RATE)
         b.sbPlayerSpeedBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) setPlaybackRate(TimeFormatter.sliderProgressToSpeed(progress), syncBar = false)
@@ -207,7 +251,12 @@ class LockedPlayerActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
 
-        b.btnPlayerSpeed1x.setOnClickListener { setPlaybackRate(1.0f, syncBar = true) }
+        b.tvPlayerSpeedBadge.setOnClickListener { showSpeedOptionsDialog() }
+        b.tvPlayerSpeedBadge.setOnLongClickListener {
+            setPlaybackRate(1.0f, syncBar = true)
+            Toast.makeText(this, "1.0x", Toast.LENGTH_SHORT).show()
+            true
+        }
 
         b.btnPlayerSeekBack.setOnClickListener {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekByScript(-10), null)
@@ -232,8 +281,8 @@ class LockedPlayerActivity : AppCompatActivity() {
                                 context = this@LockedPlayerActivity,
                                 videoId = videoId,
                                 title = videoTitle.ifBlank { videoId },
-                                channelName = channelName.ifBlank { "Dopagakiller" },
-                                appFolderName = "Dopagakiller",
+                                channelName = channelName.ifBlank { "dopagakigoroshi" },
+                                appFolderName = "dopagakigoroshi",
                                 quality = qualities[chosen]
                             ) { _, _ -> }
                             Toast.makeText(this@LockedPlayerActivity, "MP4保存完了", Toast.LENGTH_SHORT).show()
@@ -256,6 +305,25 @@ class LockedPlayerActivity : AppCompatActivity() {
         b.btnPlayerMemoList.setOnClickListener {
             MemoListBottomSheet.show(this, prefs.memoRepository)
         }
+    }
+
+    private fun showSpeedOptionsDialog() {
+        val adLabel = if (settings.applyRateToAds) "広告にも倍率適用: ON → OFF" else "広告にも倍率適用: OFF → ON"
+        val items = arrayOf("1.0x にリセット", adLabel)
+        AlertDialog.Builder(this)
+            .setTitle("再生速度 (${TimeFormatter.formatRate(playbackRate)})")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> setPlaybackRate(1.0f, syncBar = true)
+                    1 -> {
+                        settings = settings.copy(applyRateToAds = !settings.applyRateToAds)
+                        prefs.saveAntiDopamineSettings(settings)
+                        setPlaybackRate(playbackRate, syncBar = false)
+                    }
+                }
+            }
+            .setNegativeButton("閉じる", null)
+            .show()
     }
 
     private fun setupBackHandler() {

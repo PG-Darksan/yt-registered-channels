@@ -149,7 +149,9 @@ object LockedPlayerScriptBuilder {
                 if (p && ((p.className || '').indexOf('ad-showing') !== -1 || (p.className || '').indexOf('ad-interrupting') !== -1)) {
                   return true;
                 }
-                if (document.querySelector('.ad-showing, .ad-interrupting, .ytp-ad-player-overlay')) return true;
+                if (document.querySelector('.ad-showing, .ad-interrupting, .ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-simple-ad-badge, .ytp-ad-skip-button-modern, ytm-ad-badge-renderer')) {
+                  return true;
+                }
               } catch (_) {}
               return false;
             }
@@ -180,6 +182,20 @@ object LockedPlayerScriptBuilder {
                   set: function(val) {
                     if (state.internalSetting) return rateDesc.set.call(this, val);
                     return rateDesc.set.call(this, desiredRate(detectAd()));
+                  }
+                });
+              } catch (_) {}
+            }
+
+            if (defRateDesc && defRateDesc.configurable && defRateDesc.set && defRateDesc.get) {
+              try {
+                Object.defineProperty(HTMLMediaElement.prototype, 'defaultPlaybackRate', {
+                  configurable: true,
+                  enumerable: defRateDesc.enumerable,
+                  get: function() { return defRateDesc.get.call(this); },
+                  set: function(val) {
+                    if (state.internalSetting) return defRateDesc.set.call(this, val);
+                    return defRateDesc.set.call(this, desiredRate(detectAd()));
                   }
                 });
               } catch (_) {}
@@ -248,6 +264,10 @@ object LockedPlayerScriptBuilder {
                   } catch (_) {}
                   if (!v.__osBound) {
                     v.__osBound = true;
+                    var evts = ['play', 'playing', 'loadedmetadata', 'loadeddata', 'canplay', 'ratechange'];
+                    for (var k = 0; k < evts.length; k++) {
+                      v.addEventListener(evts[k], function() { enforce(); }, { passive: true });
+                    }
                     v.addEventListener('ended', function() {
                       if (!detectAd()) { try { this.pause(); } catch (_) {} }
                     }, { passive: true });

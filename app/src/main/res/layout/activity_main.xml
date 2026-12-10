@@ -7,34 +7,98 @@
     android:background="@color/bg_primary"
     android:orientation="vertical">
 
-    <!-- Top Header (notch insets applied dynamically, no timer) -->
+    <!-- Top Header (notch insets applied dynamically, collapsible, inline URL fetch bar) -->
     <LinearLayout
         android:id="@+id/headerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_surface"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="8dp">
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="0dp">
 
-        <TextView
-            android:id="@+id/tvHeaderTitle"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/app_name"
-            android:textColor="@color/text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnQuickMemoTop"
-            style="@style/Widget.Dopagakiller.Button"
-            android:layout_width="wrap_content"
+            <TextView
+                android:id="@+id/tvHeaderTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/app_name"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnQuickMemoTop"
+                style="@style/Widget.Dopagakiller.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="メモ"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="メモ"
-            android:textStyle="bold" />
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etQuickUrl"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_surface"
+                android:hint="@string/url_input_hint"
+                android:imeOptions="actionGo"
+                android:inputType="textUri"
+                android:maxLines="1"
+                android:paddingHorizontal="10dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnQuickPasteUrl"
+                style="@style/Widget.Dopagakiller.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="貼付" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnQuickFetchUrl"
+                style="@style/Widget.Dopagakiller.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="取得"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/btnCollapseHeader"
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:clickable="true"
+            android:contentDescription="ヘッダーを折り畳む"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground">
+
+            <View
+                android:layout_width="32dp"
+                android:layout_height="3dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_collapse_handle_pill" />
+        </FrameLayout>
     </LinearLayout>
 
     <!-- Channel Fetch Banner -->
@@ -122,7 +186,7 @@
             android:progressTint="@color/accent_primary" />
     </LinearLayout>
 
-    <!-- Tab Pages -->
+    <!-- Tab Pages + Unobtrusive Expand Tabs -->
     <FrameLayout
         android:id="@+id/tabContentContainer"
         android:layout_width="match_parent"
@@ -161,14 +225,13 @@
                     android:textColorHint="@color/text_secondary"
                     android:textSize="12sp" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipUnwatchedOnly"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFeedSort"
+                    style="@style/Widget.Dopagakiller.OutlinedButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:checkable="true"
-                    android:text="未視聴"
-                    android:textSize="11sp" />
+                    android:text="並替" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedSelectMode"
@@ -211,6 +274,17 @@
                     android:layout_weight="1" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFeedBatchDelete"
+                    style="@style/Widget.Dopagakiller.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:enabled="false"
+                    android:text="削除"
+                    android:textColor="@color/accent_danger"
+                    app:strokeColor="@color/accent_danger" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedBatchMp4"
                     style="@style/Widget.Dopagakiller.Button"
                     android:layout_width="wrap_content"
@@ -225,12 +299,28 @@
                 android:paddingHorizontal="12dp"
                 android:scrollbars="none">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupChannelFilter"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:singleLine="true"
-                    app:singleSelection="true" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipUnwatchedOnly"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:checkable="true"
+                        android:text="未視聴"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupChannelFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+                </LinearLayout>
             </HorizontalScrollView>
 
             <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -411,7 +501,7 @@
                 android:layout_weight="1" />
         </LinearLayout>
 
-        <!-- TAB 4: SETTINGS (no daily timer) -->
+        <!-- TAB 4: SETTINGS -->
         <ScrollView
             android:id="@+id/pageGuard"
             android:layout_width="match_parent"
@@ -455,26 +545,25 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="14dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:text="再生速度"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
-                    <SeekBar
-                        android:id="@+id/sbGuardDefaultSpeed"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_marginHorizontal="8dp"
-                        android:layout_weight="1"
-                        android:max="95"
-                        android:progressTint="@color/accent_primary"
-                        android:thumbTint="@color/accent_primary" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGuardSpeed1x"
+                        style="@style/Widget.Dopagakiller.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:text="1.0x" />
 
                     <TextView
                         android:id="@+id/tvGuardSpeedVal"
@@ -483,20 +572,137 @@
                         android:gravity="end"
                         android:text="1.5x"
                         android:textColor="@color/text_primary"
-                        android:textSize="13sp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvGuardSpeedMin"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0.25x"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <SeekBar
+                        android:id="@+id/sbGuardDefaultSpeed"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_marginHorizontal="6dp"
+                        android:layout_weight="1"
+                        android:max="95"
+                        android:progressTint="@color/accent_primary"
+                        android:thumbTint="@color/accent_primary" />
+
+                    <TextView
+                        android:id="@+id/tvGuardSpeedMax"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="16.0x"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRestoreDismissedVideos"
+                    style="@style/Widget.Dopagakiller.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="一覧から削除した動画を再表示"
+                    android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
+
+        <!-- Subtle Expand Tabs when Header / Footer are collapsed -->
+        <FrameLayout
+            android:id="@+id/btnExpandHeader"
+            android:layout_width="76dp"
+            android:layout_height="24dp"
+            android:layout_gravity="top|center_horizontal"
+            android:clickable="true"
+            android:contentDescription="ヘッダーを開く"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="44dp"
+                android:layout_height="12dp"
+                android:layout_gravity="top|center_horizontal"
+                android:background="@drawable/bg_expand_tab_top">
+
+                <View
+                    android:layout_width="20dp"
+                    android:layout_height="2dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_collapse_handle_pill" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btnExpandFooter"
+            android:layout_width="76dp"
+            android:layout_height="24dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:clickable="true"
+            android:contentDescription="フッターを開く"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="44dp"
+                android:layout_height="12dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:background="@drawable/bg_expand_tab_bottom">
+
+                <View
+                    android:layout_width="20dp"
+                    android:layout_height="2dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_collapse_handle_pill" />
+            </FrameLayout>
+        </FrameLayout>
     </FrameLayout>
 
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottomNav"
+    <!-- Collapsible Bottom Navigation Footer -->
+    <LinearLayout
+        android:id="@+id/bottomNavContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_surface"
-        app:itemIconTint="@color/text_primary"
-        app:itemTextColor="@color/text_primary"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/bottom_nav_menu" />
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/btnCollapseFooter"
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:clickable="true"
+            android:contentDescription="フッターを折り畳む"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground">
+
+            <View
+                android:layout_width="32dp"
+                android:layout_height="3dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_collapse_handle_pill" />
+        </FrameLayout>
+
+        <com.google.android.material.bottomnavigation.BottomNavigationView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/bg_surface"
+            app:itemIconTint="@color/text_primary"
+            app:itemTextColor="@color/text_primary"
+            app:labelVisibilityMode="labeled"
+            app:menu="@menu/bottom_nav_menu" />
+    </LinearLayout>
 </LinearLayout>

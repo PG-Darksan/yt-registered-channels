@@ -9,6 +9,8 @@ import com.pgdarksan.ytregistered.data.Mp4Quality
 import com.pgdarksan.ytregistered.data.RegisteredChannel
 import com.pgdarksan.ytregistered.data.VideoCacheRepository
 import com.pgdarksan.ytregistered.data.WatchTimeTracker
+import com.pgdarksan.ytregistered.logic.FeedOrganizer
+import com.pgdarksan.ytregistered.logic.FeedSortOrder
 import com.pgdarksan.ytregistered.logic.LockedPlayerScriptBuilder
 import com.pgdarksan.ytregistered.logic.TimeFormatter
 import com.pgdarksan.ytregistered.logic.WhitelistGuard
@@ -19,6 +21,7 @@ import com.pgdarksan.ytregistered.network.YouTubeRssParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +45,8 @@ class OnlySubCoreTest {
             val p = TimeFormatter.speedToSliderProgress(target)
             assertEquals(target, TimeFormatter.sliderProgressToSpeed(p), 0.001f)
         }
+        assertEquals("16.0x", TimeFormatter.formatRate(TimeFormatter.MAX_RATE))
+        assertEquals("0.25x", TimeFormatter.formatRate(TimeFormatter.MIN_RATE))
     }
 
     @Test
@@ -117,6 +122,7 @@ class OnlySubCoreTest {
         assertTrue(js.contains("segmented-like-dislike-button-view-model"))
         assertTrue(js.contains("ytm-comment-section-renderer"))
         assertTrue(js.contains("HTMLMediaElement.prototype"))
+        assertTrue(js.contains("defaultPlaybackRate"))
     }
 
     @Test
@@ -167,5 +173,54 @@ class OnlySubCoreTest {
         val plan = Mp4Downloader.selectBestStreamPlan(sd, Mp4Quality.HD_720P, "ua")
         assertEquals("https://example.com/720.mp4", plan?.adaptiveVideoUrl)
         assertEquals("Clean_Name", Mp4Downloader.sanitizeFileName("Clean/Name:*?"))
+    }
+
+    @Test
+    fun feedOrganizerSortDragReorderAndDismissPersistenceWork() {
+        assertEquals(225, FeedOrganizer.parseDurationSeconds("3:45"))
+        assertEquals(3922, FeedOrganizer.parseDurationSeconds("1:05:22"))
+        assertNull(FeedOrganizer.parseDurationSeconds("LIVE"))
+
+        val v1 = FeedVideo("id1", "ch1", "Ch", "Beta", "", 1000L, "", "", durationText = "10:00", sortOrder = 0)
+        val v2 = FeedVideo("id2", "ch1", "Ch", "Alpha", "", 900L, "", "", durationText = "2:30", sortOrder = 1)
+        val v3 = FeedVideo("id3", "ch1", "Ch", "Gamma", "", 0L, "", "", durationText = "1:00:00", sortOrder = 2)
+        val v4 = FeedVideo("id4", "ch1", "Ch", "Live", "", 0L, "", "", durationText = "LIVE", sortOrder = 3)
+        val list = listOf(v1, v2, v3, v4)
+
+        assertEquals(listOf("id1", "id2", "id3", "id4"),
+            FeedOrganizer.applySort(list, FeedSortOrder.NEWEST_FIRST).map { it.videoId })
+        assertEquals(listOf("id4", "id3", "id2", "id1"),
+            FeedOrganizer.applySort(list, FeedSortOrder.OLDEST_FIRST).map { it.videoId })
+        assertEquals(listOf("id2", "id1", "id3", "id4"),
+            FeedOrganizer.applySort(list, FeedSortOrder.TITLE_ASC).map { it.videoId })
+        assertEquals(listOf("id4", "id3", "id1", "id2"),
+            FeedOrganizer.applySort(list, FeedSortOrder.TITLE_DESC).map { it.videoId })
+        assertEquals(listOf("id2", "id1", "id3", "id4"),
+            FeedOrganizer.applySort(list, FeedSortOrder.DURATION_SHORT).map { it.videoId })
+        assertEquals(listOf("id3", "id1", "id2", "id4"),
+            FeedOrganizer.applySort(list, FeedSortOrder.DURATION_LONG).map { it.videoId })
+
+        val manual = FeedOrganizer.moveByVideoId(listOf("id1", "id2", "id3", "id4"), "id3", "id1")
+        assertEquals(listOf("id3", "id1", "id2", "id4"), manual)
+        assertEquals(listOf("id3", "id1", "id2", "id4"),
+            FeedOrganizer.applySort(list, FeedSortOrder.MANUAL, manual).map { it.videoId })
+
+        val store = MemStore()
+        val cache = VideoCacheRepository(store)
+        val allowed = setOf("ch1")
+        cache.saveCachedVideos(list, allowed)
+        cache.dismissVideoIds(listOf("id2"), allowed)
+        assertEquals(listOf("id1", "id3", "id4"), cache.loadCachedVideos(allowed).map { it.videoId })
+
+        // Re-saving full list must NOT re-add dismissed video
+        cache.saveCachedVideos(list, allowed)
+        assertEquals(listOf("id1", "id3", "id4"), cache.loadCachedVideos(allowed).map { it.videoId })
+
+        // Restoring dismissed video brings it back
+        cache.restoreVideoIds(listOf(v2), allowed)
+        assertEquals(4, cache.loadCachedVideos(allowed).size)
+
+        cache.saveManualOrderIds(manual)
+        assertEquals(manual, cache.getManualOrderIds())
     }
 }

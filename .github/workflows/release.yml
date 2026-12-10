@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.3.0)"
+        description: "Release tag (e.g. v1.4.0)"
         required: true
-        default: "v1.3.0"
+        default: "v1.4.0"
 
 permissions:
   contents: write
@@ -63,25 +63,26 @@ jobs:
             TAG_NAME="${{ github.event.inputs.tag }}"
           fi
           echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/release/app-release.apk "Dopagakiller-${TAG_NAME}-release.apk"
-          ls -lh "Dopagakiller-${TAG_NAME}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dopagakigoroshi-${TAG_NAME}-release.apk"
+          ls -lh "dopagakigoroshi-${TAG_NAME}-release.apk"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## Dopagakiller v1.3.0 (Android / Kotlin)
+          ## dopagakigoroshi v1.4.0 (Android / Kotlin)
 
-          - **アプリ名を `Dopagakiller` に変更**
-          - **ボタン文字の見切れ・かすみ修正**: `+ 登録` を含む全 MaterialButton の高さ・上下パディング・インセットを適正化し、下部が見切れないよう修正
-          - **右上の時間設定・タイマー機能を削除**: 上部バーの視聴時間表示および1日の視聴上限設定を削除しシンプル化
-          - 再生速度バー・本文のみメモ・コメント/登録/高評価の常時非表示・外部リンクから全動画取得・MP4一括保存・ノッチ対応 継続搭載
+          - **アプリ名を `dopagakigoroshi` に変更（OnlySub ベースで 1 アプリに統合）**
+          - **ヘッダー・フッターの目立たない折り畳み機能を追加**: メイン画面・動画再生画面の両方で端の控えめなハンドル／極小半透明タブから個別に折り畳み・再展開可能
+          - **URL欄を取得の度に自動クリア**: ヘッダーの URL 入力欄から取得・貼付・登録のたびに自動で空になるよう改善
+          - **取得した動画の並び替え ＆ 一覧からの削除機能を追加**: 新しい順・古い順・タイトル順・再生時間順・ドラッグ＆ドロップ手動並び替え（永続保存）に対応し、各動画の `×` ボタンや複数選択から一覧削除（元に戻す／設定から再表示対応）が可能
+          - **再生速度バー右端を上限値表示 (`16.0x`) に修正**: 右端の不自然な `1x` ボタンを廃止し上限値 `16.0x` を表示（`1.0x` リセットは左端の速度バッジタップ／長押しまたは設定タブ内に配置）
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "Dopagakiller-${TAG_NAME}-release.apk" --clobber
+            gh release upload "$TAG_NAME" "dopagakigoroshi-${TAG_NAME}-release.apk" --clobber
           else
-            gh release create "$TAG_NAME" "Dopagakiller-${TAG_NAME}-release.apk" \
-              --title "Dopagakiller ${TAG_NAME}" \
+            gh release create "$TAG_NAME" "dopagakigoroshi-${TAG_NAME}-release.apk" \
+              --title "dopagakigoroshi ${TAG_NAME}" \
               --notes-file release-notes.md
           fi

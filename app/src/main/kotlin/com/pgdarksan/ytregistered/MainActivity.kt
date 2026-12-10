@@ -7,8 +7,11 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.Toast
@@ -18,8 +21,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
+import com.google.android.material.snackbar.Snackbar
 import com.pgdarksan.ytregistered.data.AntiDopamineSettings
 import com.pgdarksan.ytregistered.data.AppPrefs
 import com.pgdarksan.ytregistered.data.FeedVideo
@@ -27,6 +33,8 @@ import com.pgdarksan.ytregistered.data.Mp4Quality
 import com.pgdarksan.ytregistered.data.RegisteredChannel
 import com.pgdarksan.ytregistered.databinding.ActivityMainBinding
 import com.pgdarksan.ytregistered.databinding.DialogAddChannelBinding
+import com.pgdarksan.ytregistered.logic.FeedOrganizer
+import com.pgdarksan.ytregistered.logic.FeedSortOrder
 import com.pgdarksan.ytregistered.logic.TimeFormatter
 import com.pgdarksan.ytregistered.network.ChannelAllVideosFetcher
 import com.pgdarksan.ytregistered.network.ChannelResolver
@@ -49,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var settings = AntiDopamineSettings()
 
     private lateinit var feedAdapter: FeedAdapter
+    private lateinit var feedTouchHelper: ItemTouchHelper
     private lateinit var channelAdapter: ChannelAdapter
     private lateinit var memoAdapter: MemoAdapter
 
@@ -56,8 +65,18 @@ class MainActivity : AppCompatActivity() {
     private var selectedChannelIdFilter: String? = null
     private var feedQuery: String = ""
     private var onlyUnwatched: Boolean = false
+    private var currentSortOrder: FeedSortOrder = FeedSortOrder.NEWEST_FIRST
+    private var manualOrderIds: MutableList<String> = mutableListOf()
     private var memoSearchQuery: String = ""
 
+    private var isHeaderCollapsed = false
+    private var isFooterCollapsed = false
+    private var lastTopInset = 0
+    private var lastBottomInset = 0
+    private var lastLeftInset = 0
+    private var lastRightInset = 0
+
+    private var resolveJob: Job? = null
     private var fullFetchJob: Job? = null
     private var downloadJob: Job? = null
 
@@ -71,13 +90,15 @@ class MainActivity : AppCompatActivity() {
 
         prefs = AppPrefs(this)
         settings = prefs.loadAntiDopamineSettings()
+        currentSortOrder = prefs.loadFeedSortOrder()
+        manualOrderIds = prefs.videoCacheRepository.getManualOrderIds().toMutableList()
 
         setupFeedTab()
         setupChannelsTab()
         setupMemosTab()
         setupGuardTab()
         setupBottomNav()
-        setupHeaderActions()
+        setupHeaderAndFooterActions()
 
         reloadAllLocalData()
         if (prefs.channelRepository.loadAll().isNotEmpty()) {
@@ -88,15 +109,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyNotchInsets() {
-        val hSide = dp(14)
-        val hVert = dp(8)
-
         ViewCompat.setOnApplyWindowInsetsListener(b.rootContainer) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            b.headerBar.setPadding(hSide + bars.left, hVert + bars.top, hSide + bars.right, hVert)
-            b.tabContentContainer.setPadding(bars.left, 0, bars.right, 0)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            lastLeftInset = bars.left
+            lastTopInset = bars.top
+            lastRightInset = bars.right
+            lastBottomInset = maxOf(bars.bottom, ime.bottom)
+
+            applyBarVisibilityAndInsets()
             insets
         }
         ViewCompat.setOnApplyWindowInsetsListener(b.bottomNav) { v, insets ->
@@ -110,6 +133,51 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(b.rootContainer)
     }
 
+    private fun applyBarVisibilityAndInsets() {
+        b.headerBar.visibility = if (isHeaderCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandHeader.visibility = if (isHeaderCollapsed) View.VISIBLE else View.GONE
+        b.bottomNavContainer.visibility = if (isFooterCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandFooter.visibility = if (isFooterCollapsed) View.VISIBLE else View.GONE
+
+        b.headerBar.setPadding(
+            dp(12) + lastLeftInset,
+            dp(8) + lastTopInset,
+            dp(12) + lastRightInset,
+            0
+        )
+
+        val fetchVisible = b.channelFetchBanner.visibility == View.VISIBLE
+        val dlVisible = b.downloadProgressBanner.visibility == View.VISIBLE
+        var remainingTop = if (isHeaderCollapsed) lastTopInset else 0
+
+        if (fetchVisible) {
+            b.channelFetchBanner.setPadding(
+                dp(12) + lastLeftInset,
+                dp(6) + remainingTop,
+                dp(12) + lastRightInset,
+                dp(6)
+            )
+            remainingTop = 0
+        } else {
+            b.channelFetchBanner.setPadding(dp(12) + lastLeftInset, dp(6), dp(12) + lastRightInset, dp(6))
+        }
+
+        if (dlVisible) {
+            b.downloadProgressBanner.setPadding(
+                dp(12) + lastLeftInset,
+                dp(6) + remainingTop,
+                dp(12) + lastRightInset,
+                dp(6)
+            )
+            remainingTop = 0
+        } else {
+            b.downloadProgressBanner.setPadding(dp(12) + lastLeftInset, dp(6), dp(12) + lastRightInset, dp(6))
+        }
+
+        val contentBottom = if (isFooterCollapsed) lastBottomInset else 0
+        b.tabContentContainer.setPadding(lastLeftInset, remainingTop, lastRightInset, contentBottom)
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onNewIntent(intent: Intent) {
@@ -121,6 +189,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         settings = prefs.loadAntiDopamineSettings()
         syncGuardSpeedSlider()
+        updateDismissedRestoreButton()
         renderFeedList()
         renderMemosTab()
     }
@@ -129,13 +198,61 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
             if (shared.isNotBlank()) {
-                b.bottomNav.selectedItemId = R.id.nav_channels
-                showAddChannelDialog(prefill = shared)
+                resolveAndAddChannelFromUrl(shared)
             }
         }
     }
 
-    private fun setupHeaderActions() {
+    private fun setupHeaderAndFooterActions() {
+        // Collapsible Header & Footer
+        b.btnCollapseHeader.setOnClickListener {
+            hideKeyboard(b.etQuickUrl)
+            isHeaderCollapsed = true
+            applyBarVisibilityAndInsets()
+        }
+        b.btnExpandHeader.setOnClickListener {
+            isHeaderCollapsed = false
+            applyBarVisibilityAndInsets()
+        }
+        b.btnCollapseFooter.setOnClickListener {
+            isFooterCollapsed = true
+            applyBarVisibilityAndInsets()
+        }
+        b.btnExpandFooter.setOnClickListener {
+            isFooterCollapsed = false
+            applyBarVisibilityAndInsets()
+        }
+
+        // Inline URL bar (clears every time fetch starts)
+        val submitQuickUrl = {
+            val raw = b.etQuickUrl.text?.toString()?.trim().orEmpty()
+            hideKeyboard(b.etQuickUrl)
+            if (raw.isNotEmpty()) {
+                b.etQuickUrl.text?.clear()
+                b.etQuickUrl.clearFocus()
+                resolveAndAddChannelFromUrl(raw)
+            }
+        }
+        b.btnQuickFetchUrl.setOnClickListener { submitQuickUrl() }
+        b.etQuickUrl.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                submitQuickUrl()
+                true
+            } else false
+        }
+        b.btnQuickPasteUrl.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (clip.isNotBlank()) {
+                hideKeyboard(b.etQuickUrl)
+                b.etQuickUrl.text?.clear()
+                b.etQuickUrl.clearFocus()
+                resolveAndAddChannelFromUrl(clip)
+            }
+        }
+
         b.btnQuickMemoTop.setOnClickListener {
             MemoEditorBottomSheet.show(this, existing = null) { saved ->
                 prefs.memoRepository.upsert(saved)
@@ -144,10 +261,41 @@ class MainActivity : AppCompatActivity() {
             }
         }
         b.btnStopChannelFetch.setOnClickListener {
+            resolveJob?.cancel()
             fullFetchJob?.cancel()
             b.channelFetchBanner.visibility = View.GONE
+            applyBarVisibilityAndInsets()
         }
         b.btnCancelDownload.setOnClickListener { downloadJob?.cancel() }
+    }
+
+    private fun resolveAndAddChannelFromUrl(raw: String) {
+        val input = raw.trim()
+        if (input.isEmpty()) return
+
+        resolveJob?.cancel()
+        b.channelFetchBanner.visibility = View.VISIBLE
+        b.tvChannelFetchStatus.text = "チャンネル解決中..."
+        applyBarVisibilityAndInsets()
+
+        resolveJob = lifecycleScope.launch {
+            try {
+                val resolved = ChannelResolver.resolve(input)
+                prefs.channelRepository.upsert(resolved.channel)
+                val enabledIds = prefs.channelRepository.enabledChannelIds()
+                prefs.videoCacheRepository.saveCachedVideos(resolved.initialVideos + allCachedVideos, enabledIds)
+                reloadAllLocalData()
+                b.bottomNav.selectedItemId = R.id.nav_feed
+                startFetchAllVideosForChannel(resolved.channel, resolved.initialVideos)
+            } catch (_: CancellationException) {
+                b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
+            } catch (e: Exception) {
+                b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
+                Toast.makeText(this@MainActivity, e.message ?: "取得失敗", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun setupBottomNav() {
@@ -160,6 +308,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_feed -> renderFeedList()
                 R.id.nav_channels -> renderChannelsTab()
                 R.id.nav_memos -> renderMemosTab()
+                R.id.nav_guard -> updateDismissedRestoreButton()
             }
             true
         }
@@ -189,15 +338,72 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
                 }
             },
+            onDeleteVideo = { video -> deleteVideosFromFeed(listOf(video)) },
+            onStartDrag = { holder ->
+                if (!feedAdapter.isSelectionMode()) {
+                    feedTouchHelper.startDrag(holder)
+                }
+            },
             onSelectionChanged = { count ->
                 b.btnFeedBatchMp4.text = "MP4保存 ($count)"
                 b.btnFeedBatchMp4.isEnabled = count > 0
+                b.btnFeedBatchDelete.text = if (count > 0) "削除 ($count)" else "削除"
+                b.btnFeedBatchDelete.isEnabled = count > 0
                 b.feedBatchRow.visibility = if (feedAdapter.isSelectionMode()) View.VISIBLE else View.GONE
                 b.btnFeedSelectMode.text = if (feedAdapter.isSelectionMode()) "完了" else "選択"
             }
         )
         b.rvFeed.layoutManager = LinearLayoutManager(this)
         b.rvFeed.adapter = feedAdapter
+
+        val touchCallback = object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+            0
+        ) {
+            override fun isLongPressDragEnabled(): Boolean = false
+            override fun isItemViewSwipeEnabled(): Boolean = false
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    viewHolder.itemView.alpha = 0.86f
+                    viewHolder.itemView.scaleX = 1.01f
+                    viewHolder.itemView.scaleY = 1.01f
+                    materializeCurrentOrderForManualDrag()
+                }
+            }
+
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val fromPos = viewHolder.bindingAdapterPosition
+                val toPos = target.bindingAdapterPosition
+                if (fromPos == RecyclerView.NO_POSITION || toPos == RecyclerView.NO_POSITION) return false
+                val fromItem = feedAdapter.getItemAt(fromPos) ?: return false
+                val toItem = feedAdapter.getItemAt(toPos) ?: return false
+                if (!feedAdapter.moveItem(fromPos, toPos)) return false
+                manualOrderIds = FeedOrganizer.moveByVideoId(
+                    manualOrderIds,
+                    fromItem.videoId,
+                    toItem.videoId
+                ).toMutableList()
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.alpha = 1f
+                viewHolder.itemView.scaleX = 1f
+                viewHolder.itemView.scaleY = 1f
+                prefs.videoCacheRepository.saveManualOrderIds(manualOrderIds)
+            }
+        }
+        feedTouchHelper = ItemTouchHelper(touchCallback)
+        feedTouchHelper.attachToRecyclerView(b.rvFeed)
 
         b.swipeRefreshFeed.setOnRefreshListener { refreshFeedFromNetwork(silentIfCached = false) }
 
@@ -215,14 +421,90 @@ class MainActivity : AppCompatActivity() {
             renderFeedList()
         }
 
+        b.btnFeedSort.text = currentSortOrder.shortLabel
+        b.btnFeedSort.setOnClickListener { showFeedSortDialog() }
         b.btnFeedSelectMode.setOnClickListener { feedAdapter.setSelectionMode(!feedAdapter.isSelectionMode()) }
         b.btnFeedSelectAll.setOnClickListener { feedAdapter.selectAll() }
         b.btnFeedClearSel.setOnClickListener { feedAdapter.clearSelection() }
+        b.btnFeedBatchDelete.setOnClickListener {
+            val selected = feedAdapter.getSelectedItems()
+            if (selected.isNotEmpty()) {
+                feedAdapter.setSelectionMode(false)
+                deleteVideosFromFeed(selected)
+            }
+        }
         b.btnFeedBatchMp4.setOnClickListener {
             val selected = feedAdapter.getSelectedItems()
             if (selected.isNotEmpty()) promptAndDownloadVideos(selected)
         }
         b.btnEmptyAddChannel.setOnClickListener { showAddChannelDialog() }
+    }
+
+    private fun materializeCurrentOrderForManualDrag() {
+        if (currentSortOrder != FeedSortOrder.MANUAL) {
+            val sortedAll = FeedOrganizer.applySort(allCachedVideos, currentSortOrder, manualOrderIds)
+            manualOrderIds = sortedAll.map { it.videoId }.toMutableList()
+            currentSortOrder = FeedSortOrder.MANUAL
+            prefs.saveFeedSortOrder(currentSortOrder)
+            prefs.videoCacheRepository.saveManualOrderIds(manualOrderIds)
+            b.btnFeedSort.text = currentSortOrder.shortLabel
+        } else {
+            val known = manualOrderIds.toHashSet()
+            allCachedVideos.forEach { v ->
+                if (known.add(v.videoId)) manualOrderIds.add(v.videoId)
+            }
+        }
+    }
+
+    private fun showFeedSortDialog() {
+        val orders = FeedSortOrder.entries.toTypedArray()
+        val labels = orders.map { it.label }.toTypedArray()
+        val currentIdx = orders.indexOf(currentSortOrder).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("並び替え")
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                val chosen = orders[which]
+                if (chosen == FeedSortOrder.MANUAL) {
+                    materializeCurrentOrderForManualDrag()
+                    Toast.makeText(this, "左端の ≡ をドラッグして並び替え", Toast.LENGTH_SHORT).show()
+                } else {
+                    currentSortOrder = chosen
+                    prefs.saveFeedSortOrder(chosen)
+                    b.btnFeedSort.text = chosen.shortLabel
+                }
+                renderFeedList()
+                dialog.dismiss()
+            }
+            .setNegativeButton("閉じる", null)
+            .show()
+    }
+
+    private fun deleteVideosFromFeed(targets: List<FeedVideo>) {
+        if (targets.isEmpty()) return
+        val enabledIds = prefs.channelRepository.enabledChannelIds()
+        val ids = targets.map { it.videoId }
+        prefs.videoCacheRepository.dismissVideoIds(ids, enabledIds)
+        manualOrderIds.removeAll(ids.toSet())
+        prefs.videoCacheRepository.saveManualOrderIds(manualOrderIds)
+
+        allCachedVideos = prefs.videoCacheRepository.loadCachedVideos(enabledIds)
+        renderFeedList()
+        updateDismissedRestoreButton()
+
+        val msg = if (targets.size == 1) "一覧から削除しました" else "${targets.size}件を一覧から削除しました"
+        val snackbar = Snackbar.make(b.tabContentContainer, msg, Snackbar.LENGTH_LONG)
+        if (b.bottomNavContainer.visibility == View.VISIBLE) {
+            snackbar.anchorView = b.bottomNavContainer
+        }
+        snackbar.setAction("元に戻す") {
+            val curEnabled = prefs.channelRepository.enabledChannelIds()
+            prefs.videoCacheRepository.restoreVideoIds(targets, curEnabled)
+            allCachedVideos = prefs.videoCacheRepository.loadCachedVideos(curEnabled)
+            renderFeedList()
+            updateDismissedRestoreButton()
+        }
+        snackbar.show()
     }
 
     private fun setupChannelsTab() {
@@ -295,6 +577,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupGuardTab() {
         b.sbGuardDefaultSpeed.max = TimeFormatter.SLIDER_MAX
+        b.tvGuardSpeedMin.text = TimeFormatter.formatRate(TimeFormatter.MIN_RATE)
+        b.tvGuardSpeedMax.text = TimeFormatter.formatRate(TimeFormatter.MAX_RATE)
         syncGuardSpeedSlider()
         b.sbGuardDefaultSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -307,6 +591,10 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
+        b.btnGuardSpeed1x.setOnClickListener {
+            updateSettings(settings.copy(defaultPlaybackRate = 1.0f))
+            syncGuardSpeedSlider()
+        }
 
         b.swExcludeShorts.isChecked = settings.excludeShorts
         b.swExcludeShorts.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(excludeShorts = checked)) }
@@ -316,6 +604,24 @@ class MainActivity : AppCompatActivity() {
         b.swHideThumbs.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(hideThumbnailsCompletely = checked)) }
         b.swApplyRateToAds.isChecked = settings.applyRateToAds
         b.swApplyRateToAds.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(applyRateToAds = checked)) }
+
+        b.btnRestoreDismissedVideos.setOnClickListener {
+            prefs.videoCacheRepository.clearDismissedVideoIds()
+            updateDismissedRestoreButton()
+            refreshFeedFromNetwork(silentIfCached = false)
+            Toast.makeText(this, "削除した動画を再取得します", Toast.LENGTH_SHORT).show()
+        }
+        updateDismissedRestoreButton()
+    }
+
+    private fun updateDismissedRestoreButton() {
+        val count = prefs.videoCacheRepository.getDismissedVideoIds().size
+        if (count > 0) {
+            b.btnRestoreDismissedVideos.visibility = View.VISIBLE
+            b.btnRestoreDismissedVideos.text = "一覧から削除した動画を再表示 (${count}件)"
+        } else {
+            b.btnRestoreDismissedVideos.visibility = View.GONE
+        }
     }
 
     private fun syncGuardSpeedSlider() {
@@ -338,6 +644,7 @@ class MainActivity : AppCompatActivity() {
         renderFeedList()
         renderChannelsTab()
         renderMemosTab()
+        updateDismissedRestoreButton()
     }
 
     private fun rebuildChannelFilterChips(enabledChannels: List<RegisteredChannel>) {
@@ -380,13 +687,16 @@ class MainActivity : AppCompatActivity() {
                 (!onlyUnwatched || (v.videoId !in watched)) &&
                 (q.isEmpty() || v.title.lowercase().contains(q) || v.channelName.lowercase().contains(q))
         }
+        val sorted = FeedOrganizer.applySort(filtered, currentSortOrder, manualOrderIds)
 
         if (channels.isEmpty()) {
+            if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
             b.emptyFeedState.visibility = View.VISIBLE
             b.rvFeed.visibility = View.GONE
             b.tvEmptyFeedTitle.text = "チャンネル未登録"
             b.btnEmptyAddChannel.visibility = View.VISIBLE
-        } else if (filtered.isEmpty()) {
+        } else if (sorted.isEmpty()) {
+            if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
             b.emptyFeedState.visibility = View.VISIBLE
             b.rvFeed.visibility = View.GONE
             b.tvEmptyFeedTitle.text = "該当動画なし"
@@ -394,7 +704,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             b.emptyFeedState.visibility = View.GONE
             b.rvFeed.visibility = View.VISIBLE
-            feedAdapter.submit(filtered, watched, settings.grayscaleThumbnails, settings.hideThumbnailsCompletely)
+            feedAdapter.submit(sorted, watched, settings.grayscaleThumbnails, settings.hideThumbnailsCompletely)
         }
     }
 
@@ -437,6 +747,7 @@ class MainActivity : AppCompatActivity() {
         fullFetchJob?.cancel()
         b.channelFetchBanner.visibility = View.VISIBLE
         b.tvChannelFetchStatus.text = "${channel.name} 取得中..."
+        applyBarVisibilityAndInsets()
 
         val rssTsMap = initialRssVideos.associate { it.videoId to it.publishedEpochMs }
         fullFetchJob = lifecycleScope.launch {
@@ -457,11 +768,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
                 b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
                 Toast.makeText(this@MainActivity, "${channel.name} (${fetched.size}件)", Toast.LENGTH_SHORT).show()
             } catch (_: CancellationException) {
                 b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
             } catch (e: Exception) {
                 b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
                 Toast.makeText(this@MainActivity, "取得エラー: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
@@ -483,6 +797,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startBatchMp4Download(targets: List<FeedVideo>, quality: Mp4Quality) {
         b.downloadProgressBanner.visibility = View.VISIBLE
+        applyBarVisibilityAndInsets()
         b.pbBatchDownload.progress = 0
         feedAdapter.setSelectionMode(false)
 
@@ -500,7 +815,7 @@ class MainActivity : AppCompatActivity() {
                             videoId = video.videoId,
                             title = video.title,
                             channelName = video.channelName.ifBlank { "Channel" },
-                            appFolderName = "Dopagakiller",
+                            appFolderName = "dopagakigoroshi",
                             quality = quality
                         ) { pct, _ ->
                             runOnUiThread {
@@ -524,6 +839,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, "中止 (保存済 ${ok}件)", Toast.LENGTH_SHORT).show()
             } finally {
                 b.downloadProgressBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
             }
         }
     }
@@ -550,6 +866,7 @@ class MainActivity : AppCompatActivity() {
             positiveBtn.setOnClickListener {
                 val raw = db.etChannelInput.text?.toString()?.trim().orEmpty()
                 if (raw.isEmpty()) return@setOnClickListener
+                db.etChannelInput.text?.clear()
                 positiveBtn.isEnabled = false
                 db.pbResolvingChannel.visibility = View.VISIBLE
                 db.tvChannelError.visibility = View.GONE
@@ -607,7 +924,13 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun hideKeyboard(view: View) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
     override fun onDestroy() {
+        resolveJob?.cancel()
         fullFetchJob?.cancel()
         downloadJob?.cancel()
         super.onDestroy()

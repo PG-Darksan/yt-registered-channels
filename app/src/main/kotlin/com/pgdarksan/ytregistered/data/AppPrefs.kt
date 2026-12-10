@@ -2,6 +2,7 @@ package com.pgdarksan.ytregistered.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.pgdarksan.ytregistered.logic.FeedSortOrder
 
 class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
     override fun getString(key: String, default: String): String = prefs.getString(key, default) ?: default
@@ -39,5 +40,12 @@ class AppPrefs(context: Context) {
             .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(0.25f, 16.0f))
             .putBoolean("os_apply_rate_ads", s.applyRateToAds)
             .apply()
+    }
+
+    fun loadFeedSortOrder(): FeedSortOrder =
+        FeedSortOrder.fromCode(store.getString("os_feed_sort_order", FeedSortOrder.NEWEST_FIRST.code))
+
+    fun saveFeedSortOrder(order: FeedSortOrder) {
+        store.putString("os_feed_sort_order", order.code)
     }
 }

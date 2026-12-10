@@ -6,11 +6,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 object TimeFormatter {
+    const val MIN_RATE = 0.25f
+    const val MAX_RATE = 16.0f
     const val SLIDER_MAX = 95
 
     fun clampRate(rate: Float): Float {
         if (rate.isNaN() || rate.isInfinite()) return 1.0f
-        return (rate.coerceIn(0.25f, 16.0f) * 100f).roundToInt() / 100f
+        return (rate.coerceIn(MIN_RATE, MAX_RATE) * 100f).roundToInt() / 100f
     }
 
     fun sliderProgressToSpeed(progress: Int): Float {
