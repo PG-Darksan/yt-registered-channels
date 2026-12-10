@@ -4,19 +4,16 @@ import org.json.JSONObject
 
 /**
  * Generates CSS + JS injected into LockedPlayerActivity's WebView:
- *  1. Completely hides ALL recommendations, related videos, top search bar, YouTube logo,
- *     Shorts, end-screen suggested cards, comments, login prompts, and Open-App banners.
- *  2. Monitors location.href & History API every 200ms: if YouTube attempts to navigate or
- *     auto-advance to ANY videoId other than allowedVideoId, immediately pauses and blocks!
- *  3. Forces Autoplay OFF and supports playback speed control (including ads).
+ *  1. Permanently hides comments, subscribe button, channel owner row, like/dislike/share action bar,
+ *     related videos, top search bar, logo, Shorts, endscreens, login prompts, and Open-App banners.
+ *  2. Monitors location.href & History API every 200ms to block any navigation away from allowedVideoId.
+ *  3. Enforces Autoplay OFF and playback speed (including ads).
  */
 object LockedPlayerScriptBuilder {
 
-    fun buildLockdownCss(hideCommentsAndMetrics: Boolean): String {
-        val sb = StringBuilder()
-        sb.append(
-            """
-            /* Hide top navigation bar, search, YouTube logo, open-app & sign-in prompts */
+    fun buildLockdownCss(): String {
+        return """
+            /* Topbar, search, logo, open-app, login */
             ytm-mobile-topbar-renderer,
             #mobile-topbar,
             header.mobile-topbar-header,
@@ -31,7 +28,7 @@ object LockedPlayerScriptBuilder {
             button[aria-label*="Sign in"], a[aria-label*="Sign in"],
             ytm-mealbar-promo-renderer, ytm-upsell-dialog-renderer,
 
-            /* Strictly hide ALL related/recommended/up-next/Shorts/endscreen videos */
+            /* Related / recommended / Shorts / endscreen */
             ytm-watch-next-results-renderer,
             ytm-item-section-renderer[section-identifier="related-items"],
             ytm-related-item-renderer,
@@ -49,58 +46,73 @@ object LockedPlayerScriptBuilder {
             .ytp-autonav-endscreen-upnext-container,
             .ytp-suggestion-set,
             .videowall-endscreen,
-            a[href*="/shorts/"] {
+            a[href*="/shorts/"],
+
+            /* Comments (always hidden) */
+            ytm-comment-section-renderer,
+            ytm-comments-entry-point-header-renderer,
+            ytm-comments-entry-point-teaser-renderer,
+            ytm-item-section-renderer[section-identifier="comment-item-section"],
+            ytm-engagement-panel-section-list-renderer,
+            [target-id="engagement-panel-comments-section"],
+            .comment-section-header-renderer,
+            #comments,
+
+            /* Subscribe & Channel owner bar (always hidden) */
+            ytm-subscribe-button-renderer,
+            yt-subscribe-button-view-model,
+            ytm-slim-owner-renderer,
+            ytm-video-owner-renderer,
+            .slim-owner-subscribe-button,
+            .subscribe-button,
+            button[aria-label*="チャンネル登録"],
+            button[aria-label*="Subscribe"],
+            c3-material-button-renderer[aria-label*="登録"],
+
+            /* Like / Dislike / Share / Save / Action bar (always hidden) */
+            ytm-slim-video-action-bar-renderer,
+            ytm-slim-video-scrollable-action-bar-renderer,
+            .slim-video-action-bar-actions,
+            segmented-like-dislike-button-view-model,
+            like-button-view-model,
+            dislike-button-view-model,
+            toggle-button-view-model,
+            ytm-like-button-renderer,
+            ytm-toggle-button-renderer,
+            button[aria-label*="高く評価"],
+            button[aria-label*="低く評価"],
+            button[aria-label*="Like"],
+            button[aria-label*="Dislike"],
+            button[aria-label*="共有"],
+            button[aria-label*="Share"],
+            button[aria-label*="保存"],
+            button[aria-label*="オフライン"],
+            .slim-video-metadata-actions,
+            .slim-owner-icon-and-title,
+            .badge-shape-wiz__text {
               display: none !important;
               visibility: hidden !important;
               height: 0 !important;
               max-height: 0 !important;
               overflow: hidden !important;
+              margin: 0 !important;
+              padding: 0 !important;
               pointer-events: none !important;
             }
-
-            /* Prevent clicking channel avatar/links out of the locked player */
-            ytm-slim-owner-renderer a,
-            ytm-video-owner-renderer a {
-              pointer-events: none !important;
-            }
-            """.trimIndent()
-        ).append("\n")
-
-        if (hideCommentsAndMetrics) {
-            sb.append(
-                """
-                ytm-comment-section-renderer,
-                ytm-comments-entry-point-header-renderer,
-                ytm-item-section-renderer[section-identifier="comment-item-section"],
-                #comments,
-                ytm-slim-video-action-bar-renderer,
-                ytm-like-button-renderer,
-                ytm-subscribe-button-renderer {
-                  display: none !important;
-                  visibility: hidden !important;
-                  height: 0 !important;
-                  max-height: 0 !important;
-                  overflow: hidden !important;
-                }
-                """.trimIndent()
-            ).append("\n")
-        }
-
-        return sb.toString()
+        """.trimIndent()
     }
 
     fun buildBootstrapScript(
         allowedVideoId: String,
         playbackRate: Float,
-        applyToAds: Boolean,
-        hideCommentsAndMetrics: Boolean
+        applyToAds: Boolean
     ): String {
         val cfg = JSONObject().apply {
             put("allowedVideoId", allowedVideoId)
             put("playbackRate", playbackRate.coerceIn(0.25f, 16.0f).toDouble())
             put("applyToAds", applyToAds)
         }.toString()
-        val cssJson = JSONObject.quote(buildLockdownCss(hideCommentsAndMetrics))
+        val cssJson = JSONObject.quote(buildLockdownCss())
 
         return """
         (function() {
@@ -129,11 +141,7 @@ object LockedPlayerScriptBuilder {
             var rateDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'playbackRate');
             var defRateDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'defaultPlaybackRate');
 
-            var state = {
-              cfg: CFG,
-              internalSetting: false,
-              lastReport: 0
-            };
+            var state = { cfg: CFG, internalSetting: false, lastReport: 0 };
 
             function detectAd() {
               try {
@@ -177,6 +185,30 @@ object LockedPlayerScriptBuilder {
               } catch (_) {}
             }
 
+            function sweepClutterDom() {
+              try {
+                var sel = [
+                  'ytm-comment-section-renderer',
+                  'ytm-comments-entry-point-header-renderer',
+                  'ytm-comments-entry-point-teaser-renderer',
+                  'ytm-subscribe-button-renderer',
+                  'yt-subscribe-button-view-model',
+                  'ytm-slim-owner-renderer',
+                  'ytm-video-owner-renderer',
+                  'ytm-slim-video-action-bar-renderer',
+                  'ytm-slim-video-scrollable-action-bar-renderer',
+                  'segmented-like-dislike-button-view-model',
+                  'like-button-view-model',
+                  'dislike-button-view-model',
+                  'ytm-like-button-renderer'
+                ].join(',');
+                var nodes = document.querySelectorAll(sel);
+                for (var i = 0; i < nodes.length; i++) {
+                  nodes[i].style.setProperty('display', 'none', 'important');
+                }
+              } catch (_) {}
+            }
+
             function extractVideoId(href) {
               try {
                 var u = new URL(href);
@@ -201,6 +233,7 @@ object LockedPlayerScriptBuilder {
 
             function enforce() {
               if (!checkLock()) return;
+              sweepClutterDom();
               var isAd = detectAd();
               var target = desiredRate(isAd);
               var vids = document.querySelectorAll('video');
@@ -224,7 +257,6 @@ object LockedPlayerScriptBuilder {
                 state.internalSetting = false;
               }
 
-              // Force autoplay OFF
               try {
                 var autoBtns = document.querySelectorAll(
                   'button[aria-label*="自動再生"][aria-checked="true"], button[aria-label*="Autoplay"][aria-checked="true"]'
@@ -277,18 +309,6 @@ object LockedPlayerScriptBuilder {
                   v.currentTime = next;
                 }
               },
-              seekTo: function(sec) {
-                var t = Number(sec || 0);
-                if (t <= 0) return;
-                var tries = 0;
-                function go() {
-                  tries++;
-                  var v = document.querySelector('video');
-                  if (v && v.readyState >= 1 && !detectAd()) { v.currentTime = t; return; }
-                  if (tries < 30) setTimeout(go, 250);
-                }
-                go();
-              },
               pauseAll: function() {
                 var vids = document.querySelectorAll('video, audio');
                 for (var i = 0; i < vids.length; i++) { try { vids[i].pause(); } catch (_) {} }
@@ -301,21 +321,18 @@ object LockedPlayerScriptBuilder {
         """.trimIndent()
     }
 
-    fun buildUpdateRateScript(allowedVideoId: String, rate: Float, applyToAds: Boolean, hideComments: Boolean): String {
+    fun buildUpdateRateScript(allowedVideoId: String, rate: Float, applyToAds: Boolean): String {
         val cfg = JSONObject().apply {
             put("allowedVideoId", allowedVideoId)
             put("playbackRate", rate.coerceIn(0.25f, 16.0f).toDouble())
             put("applyToAds", applyToAds)
         }.toString()
-        val cssJson = JSONObject.quote(buildLockdownCss(hideComments))
+        val cssJson = JSONObject.quote(buildLockdownCss())
         return "if (window.__ONLYSUB__) { window.__ONLYSUB__.updateConfig($cfg, $cssJson); }"
     }
 
     fun buildSeekByScript(deltaSec: Int): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.seekBy($deltaSec); }"
-
-    fun buildSeekToScript(sec: Int): String =
-        "if (window.__ONLYSUB__) { window.__ONLYSUB__.seekTo($sec); }"
 
     fun buildPauseAllScript(): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.pauseAll(); }"

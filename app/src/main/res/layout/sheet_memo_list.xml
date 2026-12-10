@@ -20,7 +20,7 @@
             android:layout_weight="1"
             android:text="メモ一覧"
             android:textColor="@color/text_primary"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
@@ -33,7 +33,7 @@
             android:textColor="@color/text_on_accent"
             android:textSize="12sp"
             app:backgroundTint="@color/accent_primary"
-            app:cornerRadius="10dp" />
+            app:cornerRadius="8dp" />
     </LinearLayout>
 
     <TextView
@@ -41,7 +41,7 @@
         android:layout_width="match_parent"
         android:layout_height="120dp"
         android:gravity="center"
-        android:text="この動画や全体のメモはまだありません。"
+        android:text="メモなし"
         android:textColor="@color/text_secondary"
         android:textSize="13sp"
         android:visibility="gone" />
@@ -50,5 +50,5 @@
         android:id="@+id/rvSheetMemos"
         android:layout_width="match_parent"
         android:layout_height="380dp"
-        android:layout_marginTop="10dp" />
+        android:layout_marginTop="8dp" />
 </LinearLayout>

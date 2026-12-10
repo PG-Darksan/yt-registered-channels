@@ -6,17 +6,33 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 object TimeFormatter {
+    const val SLIDER_MAX = 95
 
-    fun formatTimestamp(totalSeconds: Int): String {
-        if (totalSeconds < 0) return "00:00"
-        val hrs = totalSeconds / 3600
-        val mins = (totalSeconds % 3600) / 60
-        val secs = totalSeconds % 60
-        return if (hrs > 0) {
-            String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
-        } else {
-            String.format(Locale.US, "%02d:%02d", mins, secs)
+    fun clampRate(rate: Float): Float {
+        if (rate.isNaN() || rate.isInfinite()) return 1.0f
+        return (rate.coerceIn(0.25f, 16.0f) * 100f).roundToInt() / 100f
+    }
+
+    fun sliderProgressToSpeed(progress: Int): Float {
+        val p = progress.coerceIn(0, SLIDER_MAX)
+        val raw = when {
+            p <= 35 -> 0.25f + p * 0.05f
+            p <= 55 -> 2.00f + (p - 35) * 0.10f
+            p <= 75 -> 4.00f + (p - 55) * 0.20f
+            else -> 8.00f + (p - 75) * 0.40f
         }
+        return clampRate(raw)
+    }
+
+    fun speedToSliderProgress(rate: Float): Int {
+        val r = clampRate(rate)
+        val p = when {
+            r <= 2.00f -> ((r - 0.25f) / 0.05f).roundToInt()
+            r <= 4.00f -> 35 + ((r - 2.00f) / 0.10f).roundToInt()
+            r <= 8.00f -> 55 + ((r - 4.00f) / 0.20f).roundToInt()
+            else -> 75 + ((r - 8.00f) / 0.40f).roundToInt()
+        }
+        return p.coerceIn(0, SLIDER_MAX)
     }
 
     fun formatDurationShort(totalSeconds: Int): String {
@@ -25,7 +41,7 @@ object TimeFormatter {
     }
 
     fun formatRate(rate: Float): String {
-        val v = rate.coerceIn(0.25f, 16.0f)
+        val v = clampRate(rate)
         val r = (v * 100f).roundToInt()
         return when {
             r % 10 == 0 -> String.format(Locale.US, "%.1fx", v)

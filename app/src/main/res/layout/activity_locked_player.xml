@@ -7,7 +7,6 @@
     android:background="@color/bg_primary"
     android:orientation="vertical">
 
-    <!-- Top Locked Header (notch/cutout insets applied dynamically) -->
     <LinearLayout
         android:id="@+id/playerTopBar"
         android:layout_width="match_parent"
@@ -22,7 +21,7 @@
             android:id="@+id/btnPlayerBack"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_height="36dp"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
@@ -33,38 +32,21 @@
             android:textColor="@color/text_primary"
             android:textSize="12sp" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/tvPlayerVideoTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="6dp"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvPlayerChannelBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="登録チャンネル限定再生"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvPlayerVideoTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-        </LinearLayout>
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tvPlayerWatchTimer"
             android:layout_width="wrap_content"
-            android:layout_height="30dp"
+            android:layout_height="28dp"
             android:background="@drawable/bg_pill_surface"
             android:gravity="center"
             android:paddingHorizontal="8dp"
@@ -74,7 +56,6 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Locked WebView Container -->
     <FrameLayout
         android:id="@+id/playerContentFrame"
         android:layout_width="match_parent"
@@ -87,7 +68,6 @@
             android:layout_height="match_parent"
             android:background="#000000" />
 
-        <!-- Cooldown Overlay -->
         <LinearLayout
             android:id="@+id/playerCooldownOverlay"
             android:layout_width="match_parent"
@@ -95,91 +75,40 @@
             android:background="#F5111214"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="28dp"
+            android:padding="24dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="本日の視聴上限に達しました"
-                android:textColor="@color/text_primary"
-                android:textSize="19sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:text="いったん動画を閉じて、メモを整理したり休憩しましょう。"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPlayerCooldownClose"
-                android:layout_width="220dp"
-                android:layout_height="44dp"
-                android:layout_marginTop="18dp"
-                android:text="動画を閉じて戻る"
-                android:textColor="@color/text_on_accent"
-                app:backgroundTint="@color/accent_primary"
-                app:cornerRadius="10dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPlayerCooldownExtend"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="220dp"
-                android:layout_height="42dp"
-                android:layout_marginTop="8dp"
-                android:enabled="false"
-                android:text="延長可能まで 5 秒..."
-                android:textColor="@color/text_secondary"
-                app:cornerRadius="10dp"
-                app:strokeColor="@color/border_subtle" />
-        </LinearLayout>
-
-        <!-- Deliberate 3-second Breathing Overlay -->
-        <LinearLayout
-            android:id="@+id/playerDeliberateOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#EE111214"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="28dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="視聴前の確認"
+                android:text="上限時間到達"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/tvPlayerDeliberateText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:text="この動画を見る目的を意識して再生します (3)"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerCooldownClose"
+                android:layout_width="200dp"
+                android:layout_height="40dp"
+                android:layout_marginTop="14dp"
+                android:text="閉じる"
+                android:textColor="@color/text_on_accent"
+                app:backgroundTint="@color/accent_primary"
+                app:cornerRadius="8dp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPlayerDeliberateCancel"
+                android:id="@+id/btnPlayerCooldownExtend"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="200dp"
-                android:layout_height="42dp"
-                android:layout_marginTop="18dp"
-                android:text="やめて戻る"
-                android:textColor="@color/accent_danger"
-                app:cornerRadius="10dp"
-                app:strokeColor="@color/accent_danger" />
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:enabled="false"
+                android:text="5秒待機..."
+                android:textColor="@color/text_secondary"
+                app:cornerRadius="8dp"
+                app:strokeColor="@color/border_subtle" />
         </LinearLayout>
 
-        <!-- Fullscreen Container -->
         <FrameLayout
             android:id="@+id/playerFullscreenContainer"
             android:layout_width="match_parent"
@@ -188,136 +117,147 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Bottom Speed, MP4 & Memo Controls -->
+    <!-- Bottom Bar: Direct Speed Slider Bar + Actions -->
     <LinearLayout
         android:id="@+id/playerBottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_surface"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="6dp"
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp"
         android:paddingVertical="6dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerSeekBack"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minWidth="36dp"
-            android:paddingHorizontal="4dp"
-            android:text="-10s"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerSpeedMinus"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="32dp"
-            android:layout_height="36dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:padding="0dp"
-            android:text="-"
-            android:textColor="@color/text_primary"
-            app:cornerRadius="8dp"
-            app:strokeColor="@color/border_subtle" />
+            <TextView
+                android:id="@+id/tvPlayerSpeedBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_pill_accent"
+                android:gravity="center"
+                android:minWidth="58dp"
+                android:paddingHorizontal="8dp"
+                android:text="1.5x"
+                android:textColor="@color/text_on_accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvPlayerSpeedBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginHorizontal="4dp"
-            android:background="@drawable/bg_pill_accent"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:minWidth="52dp"
-            android:paddingHorizontal="8dp"
-            android:text="1.5x"
-            android:textColor="@color/text_on_accent"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            <SeekBar
+                android:id="@+id/sbPlayerSpeedBar"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginHorizontal="6dp"
+                android:layout_weight="1"
+                android:max="95"
+                android:progress="25"
+                android:progressTint="@color/accent_primary"
+                android:thumbTint="@color/accent_primary" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerSpeedPlus"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="32dp"
-            android:layout_height="36dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:padding="0dp"
-            android:text="+"
-            android:textColor="@color/text_primary"
-            app:cornerRadius="8dp"
-            app:strokeColor="@color/border_subtle" />
+            <TextView
+                android:id="@+id/btnPlayerSpeed1x"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_pill_surface"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="8dp"
+                android:text="1x"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerSeekFwd"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minWidth="36dp"
-            android:paddingHorizontal="4dp"
-            android:text="+10s"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerSeekBack"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="38dp"
+                android:paddingHorizontal="4dp"
+                android:text="-10s"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerDownloadMp4"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginEnd="4dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:paddingHorizontal="8dp"
-            android:text="MP4"
-            android:textColor="@color/text_primary"
-            android:textSize="11sp"
-            app:cornerRadius="8dp"
-            app:strokeColor="@color/border_subtle" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerSeekFwd"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="38dp"
+                android:paddingHorizontal="4dp"
+                android:text="+10s"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerMemoList"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minWidth="0dp"
-            android:paddingHorizontal="6dp"
-            android:text="一覧"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayerWriteMemo"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:paddingHorizontal="10dp"
-            android:text="メモ"
-            android:textColor="@color/text_on_accent"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/accent_primary"
-            app:cornerRadius="8dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerDownloadMp4"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="4dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="MP4"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp"
+                app:cornerRadius="8dp"
+                app:strokeColor="@color/border_subtle" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerMemoList"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="6dp"
+                android:text="一覧"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerWriteMemo"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="メモ"
+                android:textColor="@color/text_on_accent"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/accent_primary"
+                app:cornerRadius="8dp" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

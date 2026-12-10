@@ -1,10 +1,6 @@
 package com.pgdarksan.ytregistered.data
 
-import com.pgdarksan.ytregistered.logic.TimeFormatter
 import org.json.JSONArray
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class MemoRepository(private val store: KeyValueStore) {
 
@@ -16,7 +12,8 @@ class MemoRepository(private val store: KeyValueStore) {
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    add(MemoItem.fromJson(obj))
+                    val item = MemoItem.fromJson(obj)
+                    if (item.body.isNotBlank()) add(item)
                 }
             }.sortedByDescending { it.updatedAt }
         } catch (_: Exception) {
@@ -46,57 +43,14 @@ class MemoRepository(private val store: KeyValueStore) {
         return remaining
     }
 
-    fun filter(
-        query: String = "",
-        tagFilter: String = "",
-        onlyWithVideo: Boolean = false,
-        videoIdFilter: String? = null
-    ): List<MemoItem> {
+    fun search(query: String = ""): List<MemoItem> {
         val q = query.trim().lowercase()
-        val t = tagFilter.trim()
-        return loadAll().filter { memo ->
-            val matchQ = if (q.isEmpty()) true else {
-                memo.title.lowercase().contains(q) ||
-                    memo.body.lowercase().contains(q) ||
-                    memo.videoTitle.lowercase().contains(q) ||
-                    memo.channelName.lowercase().contains(q) ||
-                    memo.tag.lowercase().contains(q)
-            }
-            val matchT = if (t.isEmpty()) true else memo.tag == t
-            val matchV = if (!onlyWithVideo) true else memo.videoId.isNotBlank()
-            val matchVid = if (videoIdFilter.isNullOrBlank()) true else memo.videoId == videoIdFilter
-            matchQ && matchT && matchV && matchVid
-        }
-    }
-
-    fun exportMarkdown(items: List<MemoItem> = loadAll()): String {
-        if (items.isEmpty()) return "# OnlySub メモ一覧\n\n（メモはまだありません）\n"
-        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.JAPAN)
-        val sb = StringBuilder()
-        sb.append("# OnlySub メモ一覧\n\n")
-        for (m in items) {
-            val heading = m.title.ifBlank { m.videoTitle.ifBlank { "無題のメモ" } }
-            sb.append("## ").append(heading)
-            if (m.tag.isNotBlank()) sb.append(" [").append(m.tag).append("]")
-            sb.append("\n")
-            sb.append("- 更新: ").append(fmt.format(Date(m.updatedAt))).append("\n")
-            if (m.videoId.isNotBlank()) {
-                val ts = if (m.timestampSeconds >= 0) " @ ${TimeFormatter.formatTimestamp(m.timestampSeconds)}" else ""
-                val url = if (m.timestampSeconds > 0) {
-                    "https://m.youtube.com/watch?v=${m.videoId}&t=${m.timestampSeconds}s"
-                } else {
-                    "https://m.youtube.com/watch?v=${m.videoId}"
-                }
-                val ch = if (m.channelName.isNotBlank()) " [${m.channelName}]" else ""
-                sb.append("- 動画: ").append(m.videoTitle.ifBlank { url }).append(ch).append(ts).append(" (").append(url).append(")\n")
-            }
-            sb.append("\n").append(m.body.trim()).append("\n\n---\n\n")
-        }
-        return sb.toString()
+        val all = loadAll()
+        if (q.isEmpty()) return all
+        return all.filter { it.body.lowercase().contains(q) }
     }
 
     companion object {
         private const val KEY_MEMOS = "onlysub_memos_v1"
-        val DEFAULT_TAGS = listOf("学び", "要点", "アイデア", "後で見る", "重要")
     }
 }

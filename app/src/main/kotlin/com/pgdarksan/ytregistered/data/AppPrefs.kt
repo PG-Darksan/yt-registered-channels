@@ -28,9 +28,7 @@ class AppPrefs(context: Context) {
         excludeShorts = store.getBoolean("os_exclude_shorts", true),
         grayscaleThumbnails = store.getBoolean("os_grayscale_thumbs", true),
         hideThumbnailsCompletely = store.getBoolean("os_hide_thumbs", false),
-        hideCommentsAndMetrics = store.getBoolean("os_hide_comments", true),
         dailyLimitMinutes = store.getInt("os_daily_limit_min", 30).coerceIn(0, 600),
-        deliberatePauseBeforeWatch = store.getBoolean("os_deliberate_pause", false),
         defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f).coerceIn(0.25f, 16.0f),
         applyRateToAds = store.getBoolean("os_apply_rate_ads", true)
     )
@@ -40,9 +38,7 @@ class AppPrefs(context: Context) {
             .putBoolean("os_exclude_shorts", s.excludeShorts)
             .putBoolean("os_grayscale_thumbs", s.grayscaleThumbnails)
             .putBoolean("os_hide_thumbs", s.hideThumbnailsCompletely)
-            .putBoolean("os_hide_comments", s.hideCommentsAndMetrics)
             .putInt("os_daily_limit_min", s.dailyLimitMinutes)
-            .putBoolean("os_deliberate_pause", s.deliberatePauseBeforeWatch)
             .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(0.25f, 16.0f))
             .putBoolean("os_apply_rate_ads", s.applyRateToAds)
             .apply()

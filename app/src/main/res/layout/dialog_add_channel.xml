@@ -3,19 +3,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="20dp">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="外部からコピーしたリンクを貼り付けてください：\n・チャンネルURL（https://www.youtube.com/@...）\n・そのチャンネルの動画URL（https://youtu.be/...）\n・@ハンドル / チャンネルID（UC...）\n\n登録後、そのチャンネルの全動画を自動で読み込みます。"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp" />
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -25,10 +17,10 @@
             android:layout_height="44dp"
             android:layout_weight="1"
             android:background="@drawable/bg_pill_surface"
-            android:hint="外部URL / @handle / UC..."
+            android:hint="URL / @handle / UC..."
             android:inputType="textUri"
             android:maxLines="1"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="10dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_secondary"
             android:textSize="13sp" />
@@ -53,7 +45,7 @@
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:visibility="gone" />
 
     <TextView

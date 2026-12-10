@@ -15,6 +15,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -34,7 +35,6 @@ import com.pgdarksan.ytregistered.logic.WhitelistGuard
 import com.pgdarksan.ytregistered.network.Mp4Downloader
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
 import com.pgdarksan.ytregistered.ui.MemoListBottomSheet
-import com.pgdarksan.ytregistered.ui.VideoMemoContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -49,10 +49,8 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var channelId = ""
     private var channelName = ""
     private var videoTitle = ""
-    private var startSeconds = 0
 
     private var playbackRate = 1.5f
-    private var currentTimeSec = 0
     private var isPlaying = false
     private var isAdPlaying = false
     private var isResumed = false
@@ -61,7 +59,6 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var cooldownTimer: CountDownTimer? = null
-    private var deliberateTimer: CountDownTimer? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val watchTick = object : Runnable {
@@ -95,32 +92,25 @@ class LockedPlayerActivity : AppCompatActivity() {
         channelId = intent.getStringExtra(EXTRA_CHANNEL_ID).orEmpty()
         channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME).orEmpty()
         videoTitle = intent.getStringExtra(EXTRA_VIDEO_TITLE).orEmpty()
-        startSeconds = intent.getIntExtra(EXTRA_START_SEC, 0).coerceAtLeast(0)
 
         if (videoId.isBlank() || channelId.isBlank() || !prefs.channelRepository.isRegistered(channelId)) {
-            Toast.makeText(this, "登録済みチャンネルの動画以外は再生できません", Toast.LENGTH_LONG).show()
             finish()
             return
         }
 
         prefs.videoCacheRepository.markWatched(videoId)
-
-        b.tvPlayerChannelBadge.text = "$channelName（登録チャンネル限定）"
         b.tvPlayerVideoTitle.text = videoTitle.ifBlank { videoId }
 
         setupWebView()
         setupControls()
         setupBackHandler()
-        updateSpeedUi()
+        updateSpeedUi(syncBar = true)
         updateWatchTimerUi()
 
         if (prefs.watchTimeTracker.isLimitExceeded(settings.dailyLimitMinutes)) {
             showCooldownOverlay()
         } else {
             loadAuthorizedVideo()
-            if (settings.deliberatePauseBeforeWatch) {
-                showDeliberatePause()
-            }
         }
     }
 
@@ -136,18 +126,8 @@ class LockedPlayerActivity : AppCompatActivity() {
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val bottomInset = maxOf(bars.bottom, ime.bottom)
 
-            b.playerTopBar.setPadding(
-                sideBase + bars.left,
-                topBase + bars.top,
-                sideBase + bars.right,
-                topBase
-            )
-            b.playerBottomBar.setPadding(
-                dp(6) + bars.left,
-                bottomBase,
-                dp(6) + bars.right,
-                bottomBase + bottomInset
-            )
+            b.playerTopBar.setPadding(sideBase + bars.left, topBase + bars.top, sideBase + bars.right, topBase)
+            b.playerBottomBar.setPadding(dp(8) + bars.left, bottomBase, dp(8) + bars.right, bottomBase + bottomInset)
             b.playerContentFrame.setPadding(bars.left, 0, bars.right, 0)
             insets
         }
@@ -157,12 +137,7 @@ class LockedPlayerActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun loadAuthorizedVideo() {
-        val url = if (startSeconds > 0) {
-            "https://m.youtube.com/watch?v=$videoId&t=${startSeconds}s"
-        } else {
-            "https://m.youtube.com/watch?v=$videoId"
-        }
-        b.playerWebView.loadUrl(url)
+        b.playerWebView.loadUrl("https://m.youtube.com/watch?v=$videoId")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -181,17 +156,7 @@ class LockedPlayerActivity : AppCompatActivity() {
         b.playerWebView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
-                if (request.isForMainFrame) {
-                    val allowed = WhitelistGuard.isMainFrameUrlAllowed(url, videoId)
-                    if (!allowed) {
-                        Toast.makeText(
-                            this@LockedPlayerActivity,
-                            "登録チャンネル以外の画面への遷移をブロックしました",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        return true
-                    }
-                }
+                if (request.isForMainFrame && !WhitelistGuard.isMainFrameUrlAllowed(url, videoId)) return true
                 return false
             }
 
@@ -208,11 +173,6 @@ class LockedPlayerActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectLockdown()
-                if (startSeconds > 0) {
-                    val sec = startSeconds
-                    startSeconds = 0
-                    b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekToScript(sec), null)
-                }
             }
         }
 
@@ -266,44 +226,41 @@ class LockedPlayerActivity : AppCompatActivity() {
     private fun setupControls() {
         b.btnPlayerBack.setOnClickListener { finish() }
 
+        b.sbPlayerSpeedBar.max = TimeFormatter.SLIDER_MAX
+        b.sbPlayerSpeedBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    setPlaybackRate(TimeFormatter.sliderProgressToSpeed(progress), syncBar = false)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        b.btnPlayerSpeed1x.setOnClickListener {
+            setPlaybackRate(1.0f, syncBar = true)
+        }
+
         b.btnPlayerSeekBack.setOnClickListener {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekByScript(-10), null)
         }
         b.btnPlayerSeekFwd.setOnClickListener {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekByScript(10), null)
         }
-        b.btnPlayerSpeedMinus.setOnClickListener {
-            setPlaybackRate((playbackRate - 0.25f).coerceIn(0.25f, 16.0f))
-        }
-        b.btnPlayerSpeedPlus.setOnClickListener {
-            setPlaybackRate((playbackRate + 0.25f).coerceIn(0.25f, 16.0f))
-        }
-        b.tvPlayerSpeedBadge.setOnClickListener {
-            val cycle = listOf(1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f)
-            val next = cycle.firstOrNull { it > playbackRate + 0.05f } ?: cycle.first()
-            setPlaybackRate(next)
-        }
-        b.tvPlayerSpeedBadge.setOnLongClickListener {
-            setPlaybackRate(1.0f)
-            true
-        }
 
         b.btnPlayerDownloadMp4.setOnClickListener {
-            if (downloadJob?.isActive == true) {
-                Toast.makeText(this, "すでにMP4保存を実行中です", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
+            if (downloadJob?.isActive == true) return@setOnClickListener
             val qualities = Mp4Quality.entries.toTypedArray()
             val labels = qualities.map { it.label }.toTypedArray()
             var chosen = 1
             AlertDialog.Builder(this)
-                .setTitle("この動画をMP4で保存")
+                .setTitle("MP4保存")
                 .setSingleChoiceItems(labels, chosen) { _, w -> chosen = w }
                 .setPositiveButton("保存") { _, _ ->
                     downloadJob = lifecycleScope.launch {
-                        Toast.makeText(this@LockedPlayerActivity, "MP4ダウンロードを開始しました", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@LockedPlayerActivity, "MP4保存開始", Toast.LENGTH_SHORT).show()
                         try {
-                            val path = Mp4Downloader.downloadVideoAsMp4(
+                            Mp4Downloader.downloadVideoAsMp4(
                                 context = this@LockedPlayerActivity,
                                 videoId = videoId,
                                 title = videoTitle.ifBlank { videoId },
@@ -311,9 +268,9 @@ class LockedPlayerActivity : AppCompatActivity() {
                                 appFolderName = "OnlySub",
                                 quality = qualities[chosen]
                             ) { _, _ -> }
-                            Toast.makeText(this@LockedPlayerActivity, "保存完了: $path", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@LockedPlayerActivity, "MP4保存完了", Toast.LENGTH_SHORT).show()
                         } catch (e: Exception) {
-                            Toast.makeText(this@LockedPlayerActivity, "保存失敗: ${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@LockedPlayerActivity, "保存失敗: ${e.message}", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -322,42 +279,14 @@ class LockedPlayerActivity : AppCompatActivity() {
         }
 
         b.btnPlayerWriteMemo.setOnClickListener {
-            val ctx = VideoMemoContext(
-                videoId = videoId,
-                channelId = channelId,
-                channelName = channelName,
-                videoTitle = videoTitle,
-                timestampSeconds = currentTimeSec
-            )
-            MemoEditorBottomSheet.show(this, existing = null, videoCtx = ctx) { saved ->
+            MemoEditorBottomSheet.show(this, existing = null) { saved ->
                 prefs.memoRepository.upsert(saved)
-                Toast.makeText(this, "メモを保存しました", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
             }
         }
 
         b.btnPlayerMemoList.setOnClickListener {
-            val ctx = VideoMemoContext(
-                videoId = videoId,
-                channelId = channelId,
-                channelName = channelName,
-                videoTitle = videoTitle,
-                timestampSeconds = currentTimeSec
-            )
-            MemoListBottomSheet.show(this, prefs.memoRepository, ctx) { memo ->
-                if (memo.videoId == videoId) {
-                    if (memo.timestampSeconds >= 0) {
-                        b.playerWebView.evaluateJavascript(
-                            LockedPlayerScriptBuilder.buildSeekToScript(memo.timestampSeconds),
-                            null
-                        )
-                    }
-                } else if (memo.videoId.isNotBlank() && prefs.channelRepository.isRegistered(memo.channelId)) {
-                    start(this, memo.videoId, memo.channelId, memo.channelName, memo.videoTitle, memo.timestampSeconds.coerceAtLeast(0))
-                    finish()
-                } else {
-                    Toast.makeText(this, "このメモのチャンネルは現在未登録です", Toast.LENGTH_SHORT).show()
-                }
-            }
+            MemoListBottomSheet.show(this, prefs.memoRepository)
         }
 
         b.btnPlayerCooldownClose.setOnClickListener { finish() }
@@ -366,12 +295,6 @@ class LockedPlayerActivity : AppCompatActivity() {
             b.playerCooldownOverlay.visibility = View.GONE
             updateWatchTimerUi()
             if (b.playerWebView.url.isNullOrBlank()) loadAuthorizedVideo()
-            Toast.makeText(this, "+10分延長しました", Toast.LENGTH_SHORT).show()
-        }
-
-        b.btnPlayerDeliberateCancel.setOnClickListener {
-            deliberateTimer?.cancel()
-            finish()
         }
     }
 
@@ -383,23 +306,25 @@ class LockedPlayerActivity : AppCompatActivity() {
         })
     }
 
-    private fun setPlaybackRate(rate: Float) {
-        playbackRate = rate.coerceIn(0.25f, 16.0f)
+    private fun setPlaybackRate(rate: Float, syncBar: Boolean) {
+        playbackRate = TimeFormatter.clampRate(rate)
         settings = settings.copy(defaultPlaybackRate = playbackRate)
         prefs.saveAntiDopamineSettings(settings)
-        updateSpeedUi()
+        updateSpeedUi(syncBar)
         b.playerWebView.evaluateJavascript(
             LockedPlayerScriptBuilder.buildUpdateRateScript(
                 allowedVideoId = videoId,
                 rate = playbackRate,
-                applyToAds = settings.applyRateToAds,
-                hideComments = settings.hideCommentsAndMetrics
+                applyToAds = settings.applyRateToAds
             ),
             null
         )
     }
 
-    private fun updateSpeedUi() {
+    private fun updateSpeedUi(syncBar: Boolean) {
+        if (syncBar) {
+            b.sbPlayerSpeedBar.progress = TimeFormatter.speedToSliderProgress(playbackRate)
+        }
         val label = TimeFormatter.formatRate(playbackRate)
         b.tvPlayerSpeedBadge.text = if (isAdPlaying && settings.applyRateToAds) "広告 $label" else label
     }
@@ -419,8 +344,7 @@ class LockedPlayerActivity : AppCompatActivity() {
             LockedPlayerScriptBuilder.buildBootstrapScript(
                 allowedVideoId = videoId,
                 playbackRate = playbackRate,
-                applyToAds = settings.applyRateToAds,
-                hideCommentsAndMetrics = settings.hideCommentsAndMetrics
+                applyToAds = settings.applyRateToAds
             ),
             null
         )
@@ -434,26 +358,11 @@ class LockedPlayerActivity : AppCompatActivity() {
         cooldownTimer?.cancel()
         cooldownTimer = object : CountDownTimer(5000L, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
-                val sec = (millisUntilFinished / 1000L) + 1
-                b.btnPlayerCooldownExtend.text = "延長可能まで ${sec} 秒..."
+                b.btnPlayerCooldownExtend.text = "${(millisUntilFinished / 1000L) + 1}秒待機..."
             }
             override fun onFinish() {
                 b.btnPlayerCooldownExtend.isEnabled = true
-                b.btnPlayerCooldownExtend.text = "+10分だけ延長する"
-            }
-        }.start()
-    }
-
-    private fun showDeliberatePause() {
-        b.playerDeliberateOverlay.visibility = View.VISIBLE
-        deliberateTimer?.cancel()
-        deliberateTimer = object : CountDownTimer(3000L, 1000L) {
-            override fun onTick(millisUntilFinished: Long) {
-                val sec = (millisUntilFinished / 1000L) + 1
-                b.tvPlayerDeliberateText.text = "この動画を見る目的を意識して再生します ($sec)"
-            }
-            override fun onFinish() {
-                b.playerDeliberateOverlay.visibility = View.GONE
+                b.btnPlayerCooldownExtend.text = "+10分延長"
             }
         }.start()
     }
@@ -476,7 +385,6 @@ class LockedPlayerActivity : AppCompatActivity() {
     override fun onDestroy() {
         downloadJob?.cancel()
         cooldownTimer?.cancel()
-        deliberateTimer?.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         b.playerWebView.destroy()
         super.onDestroy()
@@ -488,11 +396,10 @@ class LockedPlayerActivity : AppCompatActivity() {
             try {
                 val obj = JSONObject(jsonStr)
                 val ad = obj.optBoolean("isAd", false)
-                currentTimeSec = obj.optInt("currentTime", 0)
                 isPlaying = obj.optBoolean("isPlaying", false)
                 if (ad != isAdPlaying) {
                     isAdPlaying = ad
-                    runOnUiThread { updateSpeedUi() }
+                    runOnUiThread { updateSpeedUi(syncBar = false) }
                 }
             } catch (_: Exception) {
             }
@@ -500,14 +407,7 @@ class LockedPlayerActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun onUnauthorizedNavigation(href: String) {
-            runOnUiThread {
-                Toast.makeText(
-                    this@LockedPlayerActivity,
-                    "登録チャンネル以外の動画への移動を遮断しました",
-                    Toast.LENGTH_SHORT
-                ).show()
-                loadAuthorizedVideo()
-            }
+            runOnUiThread { loadAuthorizedVideo() }
         }
     }
 
@@ -516,22 +416,13 @@ class LockedPlayerActivity : AppCompatActivity() {
         private const val EXTRA_CHANNEL_ID = "extra_channel_id"
         private const val EXTRA_CHANNEL_NAME = "extra_channel_name"
         private const val EXTRA_VIDEO_TITLE = "extra_video_title"
-        private const val EXTRA_START_SEC = "extra_start_sec"
 
-        fun start(
-            context: Context,
-            videoId: String,
-            channelId: String,
-            channelName: String,
-            videoTitle: String,
-            startSec: Int = 0
-        ) {
+        fun start(context: Context, videoId: String, channelId: String, channelName: String, videoTitle: String) {
             val intent = Intent(context, LockedPlayerActivity::class.java).apply {
                 putExtra(EXTRA_VIDEO_ID, videoId)
                 putExtra(EXTRA_CHANNEL_ID, channelId)
                 putExtra(EXTRA_CHANNEL_NAME, channelName)
                 putExtra(EXTRA_VIDEO_TITLE, videoTitle)
-                putExtra(EXTRA_START_SEC, startSec)
             }
             context.startActivity(intent)
         }
