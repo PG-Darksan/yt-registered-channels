@@ -46,6 +46,7 @@ import com.pgdarksan.ytregistered.ui.ChannelAdapter
 import com.pgdarksan.ytregistered.ui.FeedAdapter
 import com.pgdarksan.ytregistered.ui.MemoAdapter
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
+import com.pgdarksan.ytregistered.ui.TodoGateDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -192,9 +193,18 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         settings = prefs.loadAntiDopamineSettings()
         syncGuardSettingsUi()
+        updateTodoFrequencySettingUi()
         updateDismissedRestoreButton()
         renderFeedList()
         renderMemosTab()
+        if (DopagakiApp.consumePendingTodoGateCheck() && prefs.todoRepository.shouldShowGate()) {
+            TodoGateDialog.show(
+                activity = this,
+                repo = prefs.todoRepository,
+                isGateMode = true,
+                onFrequencyChanged = { updateTodoFrequencySettingUi() }
+            )
+        }
     }
 
     private fun handleIncomingShareIntent(intent: Intent?) {
@@ -267,6 +277,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        b.btnQuickTodoTop.setOnClickListener {
+            TodoGateDialog.show(
+                activity = this,
+                repo = prefs.todoRepository,
+                isGateMode = false,
+                onFrequencyChanged = { updateTodoFrequencySettingUi() }
+            )
+        }
         b.btnQuickMemoTop.setOnClickListener {
             MemoEditorBottomSheet.show(this, existing = null) { saved ->
                 prefs.memoRepository.upsert(saved)
@@ -287,6 +305,66 @@ class MainActivity : AppCompatActivity() {
         val input = raw.trim()
         if (input.isEmpty()) return
 
+        val videoId = ChannelResolver.extractVideoId(input)
+        if (videoId != null) {
+            val options = arrayOf(
+                "この動画のみ一覧に追加",
+                "この動画のみ今すぐ再生",
+                "このチャンネルを登録して全動画取得"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("動画リンクを検出")
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> addSingleVideoFromUrl(input, playImmediately = false)
+                        1 -> addSingleVideoFromUrl(input, playImmediately = true)
+                        2 -> startChannelResolution(input)
+                    }
+                }
+                .setNegativeButton("キャンセル", null)
+                .show()
+            return
+        }
+
+        startChannelResolution(input)
+    }
+
+    private fun addSingleVideoFromUrl(raw: String, playImmediately: Boolean) {
+        resolveJob?.cancel()
+        b.channelFetchBanner.visibility = View.VISIBLE
+        b.tvChannelFetchStatus.text = "動画情報を取得中..."
+        applyBarVisibilityAndInsets()
+
+        resolveJob = lifecycleScope.launch {
+            try {
+                val video = ChannelResolver.resolveSingleVideo(raw)
+                prefs.videoCacheRepository.upsertSingleVideo(video)
+                reloadAllLocalData()
+                b.bottomNav.selectedItemId = R.id.nav_feed
+                b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
+                Toast.makeText(this@MainActivity, "単体動画を追加しました: ${video.title}", Toast.LENGTH_SHORT).show()
+                if (playImmediately) {
+                    LockedPlayerActivity.start(
+                        context = this@MainActivity,
+                        videoId = video.videoId,
+                        channelId = video.channelId,
+                        channelName = video.channelName,
+                        videoTitle = video.title
+                    )
+                }
+            } catch (_: CancellationException) {
+                b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
+            } catch (e: Exception) {
+                b.channelFetchBanner.visibility = View.GONE
+                applyBarVisibilityAndInsets()
+                Toast.makeText(this@MainActivity, e.message ?: "取得失敗", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun startChannelResolution(input: String) {
         resolveJob?.cancel()
         b.channelFetchBanner.visibility = View.VISIBLE
         b.tvChannelFetchStatus.text = "チャンネル解決中..."
@@ -322,7 +400,10 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_feed -> renderFeedList()
                 R.id.nav_channels -> renderChannelsTab()
                 R.id.nav_memos -> renderMemosTab()
-                R.id.nav_guard -> updateDismissedRestoreButton()
+                R.id.nav_guard -> {
+                    updateTodoFrequencySettingUi()
+                    updateDismissedRestoreButton()
+                }
             }
             true
         }
@@ -332,7 +413,9 @@ class MainActivity : AppCompatActivity() {
         feedAdapter = FeedAdapter(
             scope = lifecycleScope,
             onClickVideo = { video ->
-                if (!prefs.channelRepository.isRegistered(video.channelId)) {
+                val isAuthorized = prefs.channelRepository.isRegistered(video.channelId) ||
+                    prefs.videoCacheRepository.isSingleVideo(video.videoId)
+                if (!isAuthorized) {
                     reloadAllLocalData()
                     return@FeedAdapter
                 }
@@ -587,9 +670,7 @@ class MainActivity : AppCompatActivity() {
         manualOrderIds.removeAll(ids.toSet())
         prefs.videoCacheRepository.saveManualOrderIds(manualOrderIds)
 
-        allCachedVideos = prefs.videoCacheRepository.loadCachedVideos(enabledIds)
-        renderFeedList()
-        updateDismissedRestoreButton()
+        reloadAllLocalData()
 
         val msg = if (targets.size == 1) "一覧から削除しました" else "${targets.size}件を一覧から削除しました"
         val snackbar = Snackbar.make(b.tabContentContainer, msg, Snackbar.LENGTH_LONG)
@@ -599,9 +680,7 @@ class MainActivity : AppCompatActivity() {
         snackbar.setAction("元に戻す") {
             val curEnabled = prefs.channelRepository.enabledChannelIds()
             prefs.videoCacheRepository.restoreVideoIds(targets, curEnabled)
-            allCachedVideos = prefs.videoCacheRepository.loadCachedVideos(curEnabled)
-            renderFeedList()
-            updateDismissedRestoreButton()
+            reloadAllLocalData()
         }
         snackbar.show()
     }
@@ -707,13 +786,32 @@ class MainActivity : AppCompatActivity() {
         b.swApplyRateToAds.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(applyRateToAds = checked)) }
         b.swAutoSkipAd.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(autoClickAdSkip = checked)) }
 
+        b.btnTodoGateFrequencySetting.setOnClickListener {
+            TodoGateDialog.showFrequencyPicker(this, prefs.todoRepository) {
+                updateTodoFrequencySettingUi()
+            }
+        }
+        b.btnOpenTodoListSetting.setOnClickListener {
+            TodoGateDialog.show(
+                activity = this,
+                repo = prefs.todoRepository,
+                isGateMode = false,
+                onFrequencyChanged = { updateTodoFrequencySettingUi() }
+            )
+        }
+        updateTodoFrequencySettingUi()
+
         b.btnRestoreDismissedVideos.setOnClickListener {
             prefs.videoCacheRepository.clearDismissedVideoIds()
-            updateDismissedRestoreButton()
+            reloadAllLocalData()
             refreshFeedFromNetwork(silentIfCached = false)
-            Toast.makeText(this, "削除した動画を再取得します", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "削除した動画を再表示しました", Toast.LENGTH_SHORT).show()
         }
         updateDismissedRestoreButton()
+    }
+
+    private fun updateTodoFrequencySettingUi() {
+        b.btnTodoGateFrequencySetting.text = prefs.todoRepository.loadFrequency().label
     }
 
     private fun syncGuardSettingsUi() {
@@ -760,6 +858,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rebuildChannelFilterChips(enabledChannels: List<RegisteredChannel>) {
+        val singleVideos = prefs.videoCacheRepository.loadSingleVideos()
+        if (selectedChannelIdFilter == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID && singleVideos.isEmpty()) {
+            selectedChannelIdFilter = null
+        } else if (selectedChannelIdFilter != null &&
+            selectedChannelIdFilter != ChannelResolver.SINGLE_VIDEO_CHANNEL_ID &&
+            enabledChannels.none { it.channelId == selectedChannelIdFilter }
+        ) {
+            selectedChannelIdFilter = null
+        }
+
         b.chipGroupChannelFilter.removeAllViews()
         val allChip = Chip(this).apply {
             text = "すべて"
@@ -771,6 +879,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
         b.chipGroupChannelFilter.addView(allChip)
+
+        if (singleVideos.isNotEmpty()) {
+            val singleChip = Chip(this).apply {
+                text = "単体動画"
+                isCheckable = true
+                isChecked = selectedChannelIdFilter == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID
+                setOnClickListener {
+                    selectedChannelIdFilter = ChannelResolver.SINGLE_VIDEO_CHANNEL_ID
+                    renderFeedList()
+                }
+            }
+            b.chipGroupChannelFilter.addView(singleChip)
+        }
 
         enabledChannels.forEach { ch ->
             val chip = Chip(this).apply {
@@ -789,13 +910,21 @@ class MainActivity : AppCompatActivity() {
     private fun renderFeedList() {
         val channels = prefs.channelRepository.loadAll()
         val enabledIds = channels.filter { it.enabled }.map { it.channelId }.toSet()
+        val singleVideoIds = prefs.videoCacheRepository.loadSingleVideos().map { it.videoId }.toSet()
         val watched = prefs.videoCacheRepository.getWatchedVideoIds()
         val progressMap = prefs.videoCacheRepository.getAllVideoProgress()
         val q = feedQuery.trim().lowercase()
 
         val filtered = allCachedVideos.filter { v ->
-            v.channelId in enabledIds &&
-                (selectedChannelIdFilter == null || v.channelId == selectedChannelIdFilter) &&
+            val allowedSource = v.channelId in enabledIds || v.channelId == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID
+            val matchesChannel = when (selectedChannelIdFilter) {
+                null -> true
+                ChannelResolver.SINGLE_VIDEO_CHANNEL_ID ->
+                    v.channelId == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID || v.videoId in singleVideoIds
+                else -> v.channelId == selectedChannelIdFilter
+            }
+            allowedSource &&
+                matchesChannel &&
                 (!settings.excludeShorts || !v.isShortCandidate) &&
                 (!onlyUnwatched || (v.videoId !in watched)) &&
                 durationFilter.matches(v.durationText) &&
@@ -803,11 +932,11 @@ class MainActivity : AppCompatActivity() {
         }
         val sorted = FeedOrganizer.applySort(filtered, currentSortOrder, manualOrderIds)
 
-        if (channels.isEmpty()) {
+        if (channels.isEmpty() && allCachedVideos.isEmpty()) {
             if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
             b.emptyFeedState.visibility = View.VISIBLE
             b.rvFeed.visibility = View.GONE
-            b.tvEmptyFeedTitle.text = "チャンネル未登録"
+            b.tvEmptyFeedTitle.text = "動画・チャンネル未登録"
             b.btnEmptyAddChannel.visibility = View.VISIBLE
             b.btnClearFeedFilters.visibility = View.GONE
         } else if (sorted.isEmpty()) {
@@ -938,7 +1067,7 @@ class MainActivity : AppCompatActivity() {
                             videoId = video.videoId,
                             title = video.title,
                             channelName = video.channelName.ifBlank { "Channel" },
-                            appFolderName = "dopagakigoroshi",
+                            appFolderName = "ドパガキブロッキングチューブ",
                             quality = quality
                         ) { pct, _ ->
                             runOnUiThread {
@@ -978,7 +1107,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("チャンネル登録")
+            .setTitle("動画・チャンネル登録")
             .setView(db.root)
             .setPositiveButton("登録", null)
             .setNegativeButton("キャンセル", null)
@@ -990,6 +1119,11 @@ class MainActivity : AppCompatActivity() {
                 val raw = db.etChannelInput.text?.toString()?.trim().orEmpty()
                 if (raw.isEmpty()) return@setOnClickListener
                 db.etChannelInput.text?.clear()
+                if (ChannelResolver.extractVideoId(raw) != null) {
+                    dialog.dismiss()
+                    resolveAndAddChannelFromUrl(raw)
+                    return@setOnClickListener
+                }
                 positiveBtn.isEnabled = false
                 db.pbResolvingChannel.visibility = View.VISIBLE
                 db.tvChannelError.visibility = View.GONE
@@ -1053,6 +1187,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        val wasGateOpen = TodoGateDialog.dismissForActivityDestroy(this)
+        if (wasGateOpen && isChangingConfigurations) {
+            DopagakiApp.requestTodoGateRecheck()
+        }
         resolveJob?.cancel()
         fullFetchJob?.cancel()
         downloadJob?.cancel()

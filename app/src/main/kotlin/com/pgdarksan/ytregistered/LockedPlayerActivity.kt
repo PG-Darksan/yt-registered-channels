@@ -39,6 +39,7 @@ import com.pgdarksan.ytregistered.logic.WhitelistGuard
 import com.pgdarksan.ytregistered.network.Mp4Downloader
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
 import com.pgdarksan.ytregistered.ui.MemoListBottomSheet
+import com.pgdarksan.ytregistered.ui.TodoGateDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -102,7 +103,9 @@ class LockedPlayerActivity : AppCompatActivity() {
         channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME).orEmpty()
         videoTitle = intent.getStringExtra(EXTRA_VIDEO_TITLE).orEmpty()
 
-        if (videoId.isBlank() || channelId.isBlank() || !prefs.channelRepository.isRegistered(channelId)) {
+        if (videoId.isBlank() ||
+            (!prefs.channelRepository.isRegistered(channelId) && !prefs.videoCacheRepository.isSingleVideo(videoId))
+        ) {
             finish()
             return
         }
@@ -333,8 +336,8 @@ class LockedPlayerActivity : AppCompatActivity() {
                                 context = this@LockedPlayerActivity,
                                 videoId = videoId,
                                 title = videoTitle.ifBlank { videoId },
-                                channelName = channelName.ifBlank { "dopagakigoroshi" },
-                                appFolderName = "dopagakigoroshi",
+                                channelName = channelName.ifBlank { "ドパガキブロッキングチューブ" },
+                                appFolderName = "ドパガキブロッキングチューブ",
                                 quality = qualities[chosen]
                             ) { _, _ -> }
                             Toast.makeText(this@LockedPlayerActivity, "MP4保存完了", Toast.LENGTH_SHORT).show()
@@ -497,7 +500,22 @@ class LockedPlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        b.playerWebView.onResume()
+        val shouldShowGate = DopagakiApp.consumePendingTodoGateCheck() && prefs.todoRepository.shouldShowGate()
+        if (shouldShowGate) {
+            b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
+            TodoGateDialog.show(
+                activity = this,
+                repo = prefs.todoRepository,
+                isGateMode = true,
+                onDismissed = {
+                    if (!isFinishing && !isDestroyed) {
+                        b.playerWebView.onResume()
+                    }
+                }
+            )
+        } else if (!TodoGateDialog.isShowing()) {
+            b.playerWebView.onResume()
+        }
         mainHandler.removeCallbacks(progressSaveRunnable)
         mainHandler.postDelayed(progressSaveRunnable, 5000L)
     }
@@ -512,6 +530,10 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        val wasGateOpen = TodoGateDialog.dismissForActivityDestroy(this)
+        if (wasGateOpen && isChangingConfigurations) {
+            DopagakiApp.requestTodoGateRecheck()
+        }
         mainHandler.removeCallbacksAndMessages(null)
         downloadJob?.cancel()
         b.playerWebView.destroy()

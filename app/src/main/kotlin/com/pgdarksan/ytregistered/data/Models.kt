@@ -132,3 +132,41 @@ data class AntiDopamineSettings(
     val applyRateToAds: Boolean = true,
     val autoClickAdSkip: Boolean = true
 )
+
+data class TodoItem(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String,
+    val done: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("text", text)
+        put("done", done)
+        put("createdAt", createdAt)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): TodoItem = TodoItem(
+            id = obj.optString("id", UUID.randomUUID().toString()),
+            text = obj.optString("text", "").trim(),
+            done = obj.optBoolean("done", false),
+            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+        )
+    }
+}
+
+enum class TodoGateFrequency(val code: String, val label: String, val shortLabel: String, val intervalMs: Long) {
+    EVERY_TIME("every_time", "毎回（アプリを開く度）", "毎回", 0L),
+    EVERY_15_MIN("15m", "15分ごと", "15分", 15 * 60_000L),
+    EVERY_30_MIN("30m", "30分ごと", "30分", 30 * 60_000L),
+    EVERY_1_HOUR("1h", "1時間ごと", "1時間", 60 * 60_000L),
+    EVERY_3_HOURS("3h", "3時間ごと", "3時間", 3 * 60 * 60_000L),
+    ONCE_PER_DAY("daily", "1日1回", "1日1回", -1L),
+    OFF("off", "自動で開かない（手動のみ）", "手動", Long.MAX_VALUE);
+
+    companion object {
+        fun fromCode(code: String?): TodoGateFrequency =
+            entries.firstOrNull { it.code == code } ?: EVERY_TIME
+    }
+}

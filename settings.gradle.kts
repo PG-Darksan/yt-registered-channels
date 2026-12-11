@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "dopagakigoroshi"
+rootProject.name = "DopagakiBlockingTube"
 include(":app")

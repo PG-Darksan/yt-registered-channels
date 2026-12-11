@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.6.0)"
+        description: "Release tag (e.g. v1.7.0)"
         required: true
-        default: "v1.6.0"
+        default: "v1.7.0"
 
 permissions:
   contents: write
@@ -63,24 +63,25 @@ jobs:
             TAG_NAME="${{ github.event.inputs.tag }}"
           fi
           echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/release/app-release.apk "dopagakigoroshi-${TAG_NAME}-release.apk"
-          ls -lh "dopagakigoroshi-${TAG_NAME}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "DopagakiBlockingTube-${TAG_NAME}-release.apk"
+          ls -lh "DopagakiBlockingTube-${TAG_NAME}-release.apk"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## dopagakigoroshi v1.6.0 (Android / Kotlin)
+          ## ドパガキブロッキングチューブ v1.7.0 (Android / Kotlin)
 
-          - **動画の長さ（再生時間）による絞り込み機能を追加**: チャンネルごとの動画一覧で `長さ` チップからプリセット（`〜5分` / `5〜15分` / `15〜30分` / `30分〜` / `1時間〜`）または任意の「最小〜最大（分）」を指定して絞り込み可能（チップの `×` でワンタッチ解除・RSS 更新時も動画の長さ情報を保持するよう改善）
-          - **再生画面を「動画本体のみ」に徹底修正**: WebView 内の動画プレイヤー外要素をホワイトリスト方式で完全除去し、動画下のタイトル・高評価・再生数・チャンネルロゴ・チャンネルアドレス（`@handle`）・概要欄・コメント・関連動画が一切表示されないよう修正（タイトルは上部ヘッダーに最大 2 行で表示）
-          - ドパガキ✕アプリアイコン・全絞り込み欄のワンタッチクリア・続きから再生・A-B 区間リピート・タイムスタンプ付きメモ＆ジャンプ・広告自動スキップ・動画白黒モード・ヘッダー/フッター折り畳み 継続搭載
+          - **アプリ名を「ドパガキブロッキングチューブ」へ変更**（既存の登録チャンネル・メモ・再生位置データはそのまま引き継がれます）
+          - **起動時 ToDo チェックゲート ＆ 表示頻度の調節機能を追加**: アプリを開くたびに全画面 ToDo リストが開き、やることを追加・完了チェック・確認してから動画一覧／再生画面へ進む仕組みを搭載。表示頻度は `毎回` / `15分ごと` / `30分ごと` / `1時間ごと` / `3時間ごと` / `1日1回` / `オフ` から ToDo 画面右上・設定タブのどちらでも変更可能（アプリ内の画面移動では開かず、起動／バックグラウンド復帰時のみ動作）
+          - **YouTube 動画単体リンクの直接埋め込み・再生に対応**: 動画 URL（`youtu.be/`・`watch?v=`・`/live/`・`/shorts/` 等）を貼付・共有すると、`この動画のみ一覧に追加` / `この動画のみ今すぐ再生` / `このチャンネルを登録して全動画取得` の 3 択から選べ、チャンネル未登録でも単体動画の追加・`単体動画` チップ絞り込み・動画本体のみ再生が可能
+          - 動画の長さ絞り込み・動画本体のみ再生・ドパガキ✕アイコン・続きから再生・A-B 区間リピート・タイムスタンプ付きメモ・広告倍速＆自動スキップ・ヘッダー/フッター折り畳み 継続搭載
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "dopagakigoroshi-${TAG_NAME}-release.apk" --clobber
+            gh release upload "$TAG_NAME" "DopagakiBlockingTube-${TAG_NAME}-release.apk" --clobber
           else
-            gh release create "$TAG_NAME" "dopagakigoroshi-${TAG_NAME}-release.apk" \
-              --title "dopagakigoroshi ${TAG_NAME}" \
+            gh release create "$TAG_NAME" "DopagakiBlockingTube-${TAG_NAME}-release.apk" \
+              --title "ドパガキブロッキングチューブ ${TAG_NAME}" \
               --notes-file release-notes.md
           fi

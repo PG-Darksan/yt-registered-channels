@@ -1,42 +1,103 @@
 package com.pgdarksan.ytregistered.data
 
+import com.pgdarksan.ytregistered.network.ChannelResolver
 import org.json.JSONArray
 import org.json.JSONObject
 
 class VideoCacheRepository(private val store: KeyValueStore) {
 
-    fun loadCachedVideos(allowedChannelIds: Set<String>): List<FeedVideo> {
-        if (allowedChannelIds.isEmpty()) return emptyList()
-        val raw = store.getString(KEY_CACHE, "")
+    private fun loadAllSingleVideosRaw(): List<FeedVideo> {
+        val raw = store.getString(KEY_SINGLE_VIDEOS, "")
         if (raw.isBlank()) return emptyList()
-        val dismissed = getDismissedVideoIds()
         return try {
             val arr = JSONArray(raw)
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val video = FeedVideo.fromJson(obj)
-                    if (video.videoId.isNotBlank() &&
-                        video.channelId in allowedChannelIds &&
-                        video.videoId !in dismissed
-                    ) {
-                        add(video)
+                    if (video.videoId.isNotBlank()) {
+                        add(video.copy(channelId = ChannelResolver.SINGLE_VIDEO_CHANNEL_ID))
                     }
                 }
-            }.sortedWith(
-                compareByDescending<FeedVideo> { it.publishedEpochMs }
-                    .thenBy { it.sortOrder }
-            )
+            }.sortedByDescending { it.publishedEpochMs }
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    fun loadSingleVideos(): List<FeedVideo> {
+        val dismissed = getDismissedVideoIds()
+        return loadAllSingleVideosRaw().filter { it.videoId !in dismissed }
+    }
+
+    private fun saveSingleVideos(videos: List<FeedVideo>) {
+        val arr = JSONArray()
+        videos.distinctBy { it.videoId }.take(1000).forEach { arr.put(it.toJson()) }
+        store.putString(KEY_SINGLE_VIDEOS, arr.toString())
+    }
+
+    fun upsertSingleVideo(video: FeedVideo) {
+        if (video.videoId.isBlank()) return
+        // Ensure re-adding a previously dismissed single video makes it visible again
+        val remainingDismissed = getDismissedVideoIds().filterNot { it == video.videoId }
+        store.putString(KEY_DISMISSED, remainingDismissed.joinToString(","))
+
+        val normalized = video.copy(channelId = ChannelResolver.SINGLE_VIDEO_CHANNEL_ID)
+        val existing = loadAllSingleVideosRaw().filterNot { it.videoId == normalized.videoId }
+        saveSingleVideos(listOf(normalized) + existing)
+    }
+
+    fun isSingleVideo(videoId: String): Boolean {
+        if (videoId.isBlank()) return false
+        return loadSingleVideos().any { it.videoId == videoId }
+    }
+
+    fun loadCachedVideos(allowedChannelIds: Set<String>): List<FeedVideo> {
+        val dismissed = getDismissedVideoIds()
+        val mergedById = LinkedHashMap<String, FeedVideo>()
+
+        if (allowedChannelIds.isNotEmpty()) {
+            val raw = store.getString(KEY_CACHE, "")
+            if (raw.isNotBlank()) {
+                try {
+                    val arr = JSONArray(raw)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val video = FeedVideo.fromJson(obj)
+                        if (video.videoId.isNotBlank() &&
+                            video.channelId in allowedChannelIds &&
+                            video.videoId !in dismissed
+                        ) {
+                            mergedById[video.videoId] = video
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        // Always include standalone single videos
+        for (single in loadSingleVideos()) {
+            if (single.videoId !in dismissed && !mergedById.containsKey(single.videoId)) {
+                mergedById[single.videoId] = single
+            }
+        }
+
+        return mergedById.values.sortedWith(
+            compareByDescending<FeedVideo> { it.publishedEpochMs }
+                .thenBy { it.sortOrder }
+        )
     }
 
     fun saveCachedVideos(videos: List<FeedVideo>, allowedChannelIds: Set<String>) {
         val dismissed = getDismissedVideoIds()
         val mergedById = LinkedHashMap<String, FeedVideo>()
         for (v in videos) {
-            if (v.videoId.isBlank() || v.channelId !in allowedChannelIds || v.videoId in dismissed) continue
+            if (v.videoId.isBlank() ||
+                v.channelId == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID ||
+                v.channelId !in allowedChannelIds ||
+                v.videoId in dismissed
+            ) continue
             val existing = mergedById[v.videoId]
             if (existing == null) {
                 mergedById[v.videoId] = v
@@ -79,8 +140,9 @@ class VideoCacheRepository(private val store: KeyValueStore) {
         updatedDismissed.addAll(getDismissedVideoIds())
         store.putString(KEY_DISMISSED, updatedDismissed.take(5000).joinToString(","))
 
-        val remaining = loadCachedVideos(allowedChannelIds).filterNot { it.videoId in clean }
-        saveCachedVideos(remaining, allowedChannelIds)
+        val remainingChannel = loadCachedVideos(allowedChannelIds)
+            .filterNot { it.videoId in clean || it.channelId == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID }
+        saveCachedVideos(remainingChannel, allowedChannelIds)
     }
 
     fun restoreVideoIds(videos: List<FeedVideo>, allowedChannelIds: Set<String>) {
@@ -89,8 +151,16 @@ class VideoCacheRepository(private val store: KeyValueStore) {
         val remainingDismissed = getDismissedVideoIds().filterNot { it in toRestore }
         store.putString(KEY_DISMISSED, remainingDismissed.joinToString(","))
 
-        val existing = loadCachedVideos(allowedChannelIds)
-        saveCachedVideos(videos + existing, allowedChannelIds)
+        val (singles, channelVideos) = videos.partition { it.channelId == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID }
+        if (singles.isNotEmpty()) {
+            val existingSingles = loadAllSingleVideosRaw()
+            saveSingleVideos(singles + existingSingles)
+        }
+        if (channelVideos.isNotEmpty()) {
+            val existing = loadCachedVideos(allowedChannelIds)
+                .filterNot { it.channelId == ChannelResolver.SINGLE_VIDEO_CHANNEL_ID }
+            saveCachedVideos(channelVideos + existing, allowedChannelIds)
+        }
     }
 
     fun clearDismissedVideoIds() {
@@ -197,6 +267,7 @@ class VideoCacheRepository(private val store: KeyValueStore) {
 
     companion object {
         private const val KEY_CACHE = "onlysub_video_cache_v1"
+        private const val KEY_SINGLE_VIDEOS = "onlysub_single_videos_v1"
         private const val KEY_WATCHED = "onlysub_watched_ids_v1"
         private const val KEY_DISMISSED = "onlysub_dismissed_ids_v1"
         private const val KEY_MANUAL_ORDER = "onlysub_manual_order_v1"

@@ -292,4 +292,112 @@ class OnlySubCoreTest {
         assertEquals("42:15", loaded[0].durationText)
         assertEquals(5000L, loaded[0].publishedEpochMs)
     }
+
+    @Test
+    fun todoRepositoryAndGateFrequencyPolicyWork() {
+        val store = MemStore()
+        var nowMs = 1_000_000L
+        var today = "2026-12-10"
+        val repo = com.pgdarksan.ytregistered.data.TodoRepository(
+            store = store,
+            nowProvider = { nowMs },
+            todayProvider = { today }
+        )
+
+        // Default frequency is EVERY_TIME
+        assertEquals(com.pgdarksan.ytregistered.data.TodoGateFrequency.EVERY_TIME, repo.loadFrequency())
+        assertTrue(repo.shouldShowGate())
+
+        // CRUD & sorting (incomplete before completed, newest first within each group)
+        nowMs = 1_000L
+        repo.add("英単語 30個")
+        nowMs = 2_000L
+        repo.add("数学 課題")
+        val items = repo.loadAll()
+        assertEquals(2, items.size)
+        assertEquals("数学 課題", items[0].text)
+        assertEquals("英単語 30個", items[1].text)
+
+        repo.toggleDone(items[0].id)
+        val afterToggle = repo.loadAll()
+        assertEquals("英単語 30個", afterToggle[0].text)
+        assertFalse(afterToggle[0].done)
+        assertEquals("数学 課題", afterToggle[1].text)
+        assertTrue(afterToggle[1].done)
+
+        repo.updateText(afterToggle[0].id, "英単語 50個")
+        assertEquals("英単語 50個", repo.loadAll()[0].text)
+
+        repo.clearCompleted()
+        assertEquals(1, repo.loadAll().size)
+
+        // Frequency: EVERY_TIME always shows even after confirmation
+        nowMs = 10_000_000L
+        repo.markGateConfirmed()
+        assertTrue(repo.shouldShowGate())
+
+        // Frequency: EVERY_15_MIN suppresses before 15m, shows at/after 15m
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.TodoGateFrequency.EVERY_15_MIN)
+        assertFalse(repo.shouldShowGate())
+        nowMs += 14 * 60_000L
+        assertFalse(repo.shouldShowGate())
+        nowMs += 60_000L
+        assertTrue(repo.shouldShowGate())
+
+        // Frequency: ONCE_PER_DAY suppresses same day, shows next day
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.TodoGateFrequency.ONCE_PER_DAY)
+        repo.markGateConfirmed()
+        assertFalse(repo.shouldShowGate())
+        today = "2026-12-11"
+        assertTrue(repo.shouldShowGate())
+
+        // Frequency: OFF never shows
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.TodoGateFrequency.OFF)
+        assertFalse(repo.shouldShowGate())
+    }
+
+    @Test
+    fun singleVideoLinkExtractionParsingAndStorageWork() {
+        assertEquals("dQw4w9WgXcQ", ChannelResolver.extractVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"))
+        assertEquals("dQw4w9WgXcQ", ChannelResolver.extractVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s"))
+        assertEquals("dQw4w9WgXcQ", ChannelResolver.extractVideoId("https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", ChannelResolver.extractVideoId("https://www.youtube.com/live/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", ChannelResolver.extractVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", ChannelResolver.extractVideoId("おすすめ動画 https://youtu.be/dQw4w9WgXcQ 見て"))
+        assertNull(ChannelResolver.extractVideoId("https://www.youtube.com/@TED"))
+        assertNull(ChannelResolver.extractVideoId("UCAuUUnT6oDeKwE6v1NGQxug"))
+
+        val sampleWatchHtml = """
+            <html><head><title>Linear Algebra Intro - YouTube</title></head>
+            <body><script>var ytInitialPlayerResponse = {"videoDetails":{"videoId":"dQw4w9WgXcQ","title":"Linear Algebra Intro","lengthSeconds":"1245","author":"MathLab"}};</script></body></html>
+        """.trimIndent()
+        val parsed = ChannelResolver.parseSingleVideoFromHtml("dQw4w9WgXcQ", sampleWatchHtml, nowMs = 9999L)
+        assertEquals("dQw4w9WgXcQ", parsed?.videoId)
+        assertEquals(ChannelResolver.SINGLE_VIDEO_CHANNEL_ID, parsed?.channelId)
+        assertEquals("Linear Algebra Intro", parsed?.title)
+        assertEquals("MathLab", parsed?.channelName)
+        assertEquals("20:45", parsed?.durationText)
+
+        // Standalone single videos persist and load even when 0 channels are registered
+        val store = MemStore()
+        val cache = VideoCacheRepository(store)
+        cache.upsertSingleVideo(parsed!!)
+        assertTrue(cache.isSingleVideo("dQw4w9WgXcQ"))
+        val loadedWithNoChannels = cache.loadCachedVideos(emptySet())
+        assertEquals(1, loadedWithNoChannels.size)
+        assertEquals("dQw4w9WgXcQ", loadedWithNoChannels[0].videoId)
+
+        // Dismiss hides single video; Undo restore AND clearDismissed both bring it back
+        cache.dismissVideoIds(listOf("dQw4w9WgXcQ"), emptySet())
+        assertTrue(cache.loadCachedVideos(emptySet()).isEmpty())
+        assertFalse(cache.isSingleVideo("dQw4w9WgXcQ"))
+
+        cache.clearDismissedVideoIds()
+        assertEquals(1, cache.loadCachedVideos(emptySet()).size)
+        assertTrue(cache.isSingleVideo("dQw4w9WgXcQ"))
+
+        cache.dismissVideoIds(listOf("dQw4w9WgXcQ"), emptySet())
+        cache.restoreVideoIds(listOf(parsed), emptySet())
+        assertEquals(1, cache.loadCachedVideos(emptySet()).size)
+    }
 }

@@ -23,6 +23,7 @@ class AppPrefs(context: Context) {
     val channelRepository = ChannelRepository(store)
     val videoCacheRepository = VideoCacheRepository(store)
     val memoRepository = MemoRepository(store)
+    val todoRepository = TodoRepository(store)
 
     fun loadAntiDopamineSettings(): AntiDopamineSettings = AntiDopamineSettings(
         excludeShorts = store.getBoolean("os_exclude_shorts", true),
