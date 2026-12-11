@@ -34,13 +34,27 @@ class VideoCacheRepository(private val store: KeyValueStore) {
 
     fun saveCachedVideos(videos: List<FeedVideo>, allowedChannelIds: Set<String>) {
         val dismissed = getDismissedVideoIds()
-        val filtered = videos
-            .filter {
-                it.videoId.isNotBlank() &&
-                    it.channelId in allowedChannelIds &&
-                    it.videoId !in dismissed
+        val mergedById = LinkedHashMap<String, FeedVideo>()
+        for (v in videos) {
+            if (v.videoId.isBlank() || v.channelId !in allowedChannelIds || v.videoId in dismissed) continue
+            val existing = mergedById[v.videoId]
+            if (existing == null) {
+                mergedById[v.videoId] = v
+            } else {
+                mergedById[v.videoId] = existing.copy(
+                    title = existing.title.ifBlank { v.title },
+                    publishedIso = existing.publishedIso.ifBlank { v.publishedIso },
+                    publishedEpochMs = maxOf(existing.publishedEpochMs, v.publishedEpochMs),
+                    thumbnailUrl = existing.thumbnailUrl.ifBlank { v.thumbnailUrl },
+                    linkUrl = existing.linkUrl.ifBlank { v.linkUrl },
+                    isShortCandidate = existing.isShortCandidate || v.isShortCandidate,
+                    durationText = existing.durationText.ifBlank { v.durationText },
+                    publishedDisplayText = existing.publishedDisplayText.ifBlank { v.publishedDisplayText },
+                    sortOrder = if (existing.sortOrder > 0) existing.sortOrder else v.sortOrder
+                )
             }
-            .distinctBy { it.videoId }
+        }
+        val filtered = mergedById.values
             .sortedWith(
                 compareByDescending<FeedVideo> { it.publishedEpochMs }
                     .thenBy { it.sortOrder }

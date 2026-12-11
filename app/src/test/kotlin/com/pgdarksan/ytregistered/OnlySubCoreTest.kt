@@ -258,4 +258,38 @@ class OnlySubCoreTest {
         assertTrue(js.contains("ytm-slim-video-information-renderer"))
         assertTrue(js.contains("findPlayerRoot"))
     }
+
+    @Test
+    fun durationFilterAndRssMetadataMergeWork() {
+        val under5 = com.pgdarksan.ytregistered.logic.DurationFilter(maxMinutes = 5)
+        assertTrue(under5.matches("4:59"))
+        assertTrue(under5.matches("5:00"))
+        assertFalse(under5.matches("5:01"))
+        assertFalse(under5.matches("LIVE"))
+        assertFalse(under5.matches(""))
+        assertEquals("〜5分", under5.chipLabel())
+
+        val swapped = com.pgdarksan.ytregistered.logic.DurationFilter(minMinutes = 30, maxMinutes = 10)
+        assertEquals("10〜30分", swapped.chipLabel())
+        assertTrue(swapped.matches("15:00"))
+        assertFalse(swapped.matches("9:59"))
+        assertFalse(swapped.matches("30:01"))
+
+        val over60 = com.pgdarksan.ytregistered.logic.DurationFilter(minMinutes = 60)
+        assertEquals("1時間〜", over60.chipLabel())
+        assertTrue(over60.matches("1:00:00"))
+        assertFalse(over60.matches("59:59"))
+
+        // RSS refresh without durationText must preserve previously cached durationText
+        val store = MemStore()
+        val cache = VideoCacheRepository(store)
+        val allowed = setOf("ch1")
+        val fullVideo = FeedVideo("v1", "ch1", "Ch", "Lecture", "", 0L, "", "", durationText = "42:15", sortOrder = 1)
+        val rssVideo = FeedVideo("v1", "ch1", "Ch", "Lecture", "2026-12-10", 5000L, "", "", durationText = "", sortOrder = 0)
+        cache.saveCachedVideos(listOf(rssVideo, fullVideo), allowed)
+        val loaded = cache.loadCachedVideos(allowed)
+        assertEquals(1, loaded.size)
+        assertEquals("42:15", loaded[0].durationText)
+        assertEquals(5000L, loaded[0].publishedEpochMs)
+    }
 }

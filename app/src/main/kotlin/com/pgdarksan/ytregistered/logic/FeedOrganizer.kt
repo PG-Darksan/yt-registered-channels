@@ -17,6 +17,42 @@ enum class FeedSortOrder(val code: String, val label: String, val shortLabel: St
     }
 }
 
+data class DurationFilter(
+    val minMinutes: Int? = null,
+    val maxMinutes: Int? = null
+) {
+    val isActive: Boolean get() = minMinutes != null || maxMinutes != null
+
+    fun normalized(): DurationFilter {
+        val min = minMinutes?.takeIf { it >= 0 }
+        val max = maxMinutes?.takeIf { it >= 0 }
+        return if (min != null && max != null && min > max) {
+            DurationFilter(minMinutes = max, maxMinutes = min)
+        } else {
+            DurationFilter(minMinutes = min, maxMinutes = max)
+        }
+    }
+
+    fun matches(durationText: String): Boolean {
+        val n = normalized()
+        if (!n.isActive) return true
+        val sec = FeedOrganizer.parseDurationSeconds(durationText) ?: return false
+        if (n.minMinutes != null && sec < n.minMinutes * 60) return false
+        if (n.maxMinutes != null && sec > n.maxMinutes * 60) return false
+        return true
+    }
+
+    fun chipLabel(): String {
+        val n = normalized()
+        return when {
+            n.minMinutes != null && n.maxMinutes != null -> "${n.minMinutes}〜${n.maxMinutes}分"
+            n.minMinutes != null -> if (n.minMinutes == 60) "1時間〜" else "${n.minMinutes}分〜"
+            n.maxMinutes != null -> "〜${n.maxMinutes}分"
+            else -> "長さ"
+        }
+    }
+}
+
 object FeedOrganizer {
 
     /**

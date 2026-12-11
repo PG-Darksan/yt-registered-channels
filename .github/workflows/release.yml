@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.5.1)"
+        description: "Release tag (e.g. v1.6.0)"
         required: true
-        default: "v1.5.1"
+        default: "v1.6.0"
 
 permissions:
   contents: write
@@ -71,9 +71,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## dopagakigoroshi v1.5.1 (Android / Kotlin)
+          ## dopagakigoroshi v1.6.0 (Android / Kotlin)
 
-          - **再生画面を「動画本体のみ」に徹底修正**: 動画プレイヤー外の DOM 要素をホワイトリスト方式で完全除去し、動画下のタイトル・高評価・再生数・チャンネルロゴ・チャンネルアドレス（`@handle`）・概要欄・コメント・関連動画が一切表示されないよう修正（タイトルは上部のアプリヘッダーに最大 2 行で表示）
+          - **動画の長さ（再生時間）による絞り込み機能を追加**: チャンネルごとの動画一覧で `長さ` チップからプリセット（`〜5分` / `5〜15分` / `15〜30分` / `30分〜` / `1時間〜`）または任意の「最小〜最大（分）」を指定して絞り込み可能（チップの `×` でワンタッチ解除・RSS 更新時も動画の長さ情報を保持するよう改善）
+          - **再生画面を「動画本体のみ」に徹底修正**: WebView 内の動画プレイヤー外要素をホワイトリスト方式で完全除去し、動画下のタイトル・高評価・再生数・チャンネルロゴ・チャンネルアドレス（`@handle`）・概要欄・コメント・関連動画が一切表示されないよう修正（タイトルは上部ヘッダーに最大 2 行で表示）
           - ドパガキ✕アプリアイコン・全絞り込み欄のワンタッチクリア・続きから再生・A-B 区間リピート・タイムスタンプ付きメモ＆ジャンプ・広告自動スキップ・動画白黒モード・ヘッダー/フッター折り畳み 継続搭載
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then

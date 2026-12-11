@@ -33,6 +33,8 @@ import com.pgdarksan.ytregistered.data.Mp4Quality
 import com.pgdarksan.ytregistered.data.RegisteredChannel
 import com.pgdarksan.ytregistered.databinding.ActivityMainBinding
 import com.pgdarksan.ytregistered.databinding.DialogAddChannelBinding
+import com.pgdarksan.ytregistered.databinding.DialogDurationFilterBinding
+import com.pgdarksan.ytregistered.logic.DurationFilter
 import com.pgdarksan.ytregistered.logic.FeedOrganizer
 import com.pgdarksan.ytregistered.logic.FeedSortOrder
 import com.pgdarksan.ytregistered.logic.TimeFormatter
@@ -65,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedChannelIdFilter: String? = null
     private var feedQuery: String = ""
     private var onlyUnwatched: Boolean = false
+    private var durationFilter: DurationFilter = DurationFilter()
     private var currentSortOrder: FeedSortOrder = FeedSortOrder.NEWEST_FIRST
     private var manualOrderIds: MutableList<String> = mutableListOf()
     private var memoSearchQuery: String = ""
@@ -447,6 +450,8 @@ class MainActivity : AppCompatActivity() {
         b.btnClearFeedFilters.setOnClickListener {
             b.etFeedSearch.text?.clear()
             b.chipUnwatchedOnly.isChecked = false
+            durationFilter = DurationFilter()
+            updateDurationChipUi()
             selectedChannelIdFilter = null
             rebuildChannelFilterChips(prefs.channelRepository.loadAll().filter { it.enabled })
             renderFeedList()
@@ -454,6 +459,17 @@ class MainActivity : AppCompatActivity() {
 
         b.chipUnwatchedOnly.setOnCheckedChangeListener { _, checked ->
             onlyUnwatched = checked
+            renderFeedList()
+        }
+
+        updateDurationChipUi()
+        b.chipDurationFilter.setOnClickListener {
+            updateDurationChipUi()
+            showDurationFilterDialog()
+        }
+        b.chipDurationFilter.setOnCloseIconClickListener {
+            durationFilter = DurationFilter()
+            updateDurationChipUi()
             renderFeedList()
         }
 
@@ -474,6 +490,53 @@ class MainActivity : AppCompatActivity() {
             if (selected.isNotEmpty()) promptAndDownloadVideos(selected)
         }
         b.btnEmptyAddChannel.setOnClickListener { showAddChannelDialog() }
+    }
+
+    private fun updateDurationChipUi() {
+        b.chipDurationFilter.text = durationFilter.chipLabel()
+        b.chipDurationFilter.isChecked = durationFilter.isActive
+        b.chipDurationFilter.isCloseIconVisible = durationFilter.isActive
+    }
+
+    private fun showDurationFilterDialog() {
+        val db = DialogDurationFilterBinding.inflate(LayoutInflater.from(this))
+        val cur = durationFilter.normalized()
+        if (cur.minMinutes != null) db.etMinDurationMin.setText(cur.minMinutes.toString())
+        if (cur.maxMinutes != null) db.etMaxDurationMin.setText(cur.maxMinutes.toString())
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("動画の長さで絞り込み")
+            .setView(db.root)
+            .setPositiveButton("適用") { _, _ ->
+                val minVal = db.etMinDurationMin.text?.toString()?.trim()?.toIntOrNull()
+                val maxVal = db.etMaxDurationMin.text?.toString()?.trim()?.toIntOrNull()
+                durationFilter = DurationFilter(minMinutes = minVal, maxMinutes = maxVal).normalized()
+                updateDurationChipUi()
+                renderFeedList()
+            }
+            .setNeutralButton("クリア") { _, _ ->
+                durationFilter = DurationFilter()
+                updateDurationChipUi()
+                renderFeedList()
+            }
+            .setNegativeButton("キャンセル", null)
+            .create()
+
+        fun applyPreset(min: Int?, max: Int?) {
+            durationFilter = DurationFilter(minMinutes = min, maxMinutes = max).normalized()
+            updateDurationChipUi()
+            renderFeedList()
+            dialog.dismiss()
+        }
+
+        db.btnPresetAll.setOnClickListener { applyPreset(null, null) }
+        db.btnPresetUnder5.setOnClickListener { applyPreset(null, 5) }
+        db.btnPreset5To15.setOnClickListener { applyPreset(5, 15) }
+        db.btnPreset15To30.setOnClickListener { applyPreset(15, 30) }
+        db.btnPresetOver30.setOnClickListener { applyPreset(30, null) }
+        db.btnPresetOver60.setOnClickListener { applyPreset(60, null) }
+
+        dialog.show()
     }
 
     private fun materializeCurrentOrderForManualDrag() {
@@ -735,6 +798,7 @@ class MainActivity : AppCompatActivity() {
                 (selectedChannelIdFilter == null || v.channelId == selectedChannelIdFilter) &&
                 (!settings.excludeShorts || !v.isShortCandidate) &&
                 (!onlyUnwatched || (v.videoId !in watched)) &&
+                durationFilter.matches(v.durationText) &&
                 (q.isEmpty() || v.title.lowercase().contains(q) || v.channelName.lowercase().contains(q))
         }
         val sorted = FeedOrganizer.applySort(filtered, currentSortOrder, manualOrderIds)
@@ -752,7 +816,7 @@ class MainActivity : AppCompatActivity() {
             b.rvFeed.visibility = View.GONE
             b.tvEmptyFeedTitle.text = "該当動画なし"
             b.btnEmptyAddChannel.visibility = View.GONE
-            val hasActiveFilters = q.isNotEmpty() || onlyUnwatched || selectedChannelIdFilter != null
+            val hasActiveFilters = q.isNotEmpty() || onlyUnwatched || durationFilter.isActive || selectedChannelIdFilter != null
             b.btnClearFeedFilters.visibility = if (hasActiveFilters) View.VISIBLE else View.GONE
         } else {
             b.emptyFeedState.visibility = View.GONE
