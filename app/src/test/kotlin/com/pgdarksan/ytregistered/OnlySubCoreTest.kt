@@ -255,5 +255,7 @@ class OnlySubCoreTest {
         assertTrue(js.contains("setAbLoop"))
         assertTrue(js.contains("autoClickAdSkip"))
         assertTrue(js.contains("watch-below-the-player"))
+        assertTrue(js.contains("ytm-slim-video-information-renderer"))
+        assertTrue(js.contains("findPlayerRoot"))
     }
 }

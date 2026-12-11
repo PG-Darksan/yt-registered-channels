@@ -4,10 +4,10 @@ import org.json.JSONObject
 
 /**
  * Generates CSS + JS injected into LockedPlayerActivity's WebView:
- *  1. Strips everything except the video player itself and the video title:
- *     hides channel logo/avatar, channel owner row, subscribe/join, views/date/description,
- *     like/dislike/share/action bar, comments, related videos, Shorts, player watermarks,
- *     top search bar, YouTube logo, login prompts, and Open-App banners.
+ *  1. Displays ONLY the video player itself (#player-container-id / <video> + playback controls).
+ *     Hides EVERYTHING below and above the video: title below video (already shown in native header),
+ *     view count, upload date, likes/dislikes/share/action bar, channel logo/avatar/name/@handle/URL,
+ *     subscribe/join, description, comments, related videos, Shorts, topbar, and player watermarks.
  *  2. Monitors location.href & History API to block any navigation away from allowedVideoId.
  *  3. Enforces Autoplay OFF, playback speed (including ads), auto ad-skip, seek-to-resume,
  *     and A-B section repeat for focused learning.
@@ -16,34 +16,88 @@ object LockedPlayerScriptBuilder {
 
     fun buildLockdownCss(): String {
         return """
-            html, body, ytm-app, ytm-watch, .watch-below-the-player,
+            html, body, ytm-app, ytm-watch, .page-container {
+              background: #000000 !important;
+              background-color: #000000 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              padding-top: 0 !important;
+              margin-top: 0 !important;
+              overflow: hidden !important;
+              height: 100% !important;
+              min-height: 0 !important;
+            }
+
+            /* Snap video player flush to top with no empty topbar gap */
+            #player-container-id,
+            .player-container,
+            .player-container.sticky-player,
+            .player-size {
+              top: 0 !important;
+              margin-top: 0 !important;
+              padding-top: 0 !important;
+              background: #000000 !important;
+            }
+
+            /* Hide EVERYTHING below the video player (title, views, likes, channel logo/handle, comments, related) */
+            .watch-below-the-player,
             ytm-single-column-watch-next-results-renderer,
             ytm-slim-video-metadata-section-renderer,
-            ytm-slim-video-information-renderer {
-              background: #111214 !important;
-              background-color: #111214 !important;
-              color: #F4F4F5 !important;
-            }
-
-            /* Keep video title clean and non-interactive (no channel/description drawer) */
+            slim-video-metadata-section-renderer,
             ytm-slim-video-information-renderer,
-            .slim-video-metadata-header {
-              pointer-events: none !important;
-              border: none !important;
-              box-shadow: none !important;
-            }
-            h2.slim-video-information-title,
-            .slim-video-metadata-header h2,
-            ytm-slim-video-information-renderer h2 {
-              color: #F4F4F5 !important;
-              font-size: 15px !important;
-              line-height: 1.45 !important;
-              padding: 4px 2px !important;
-            }
+            .slim-video-metadata-header,
+            ytm-watch-next-results-renderer,
+            ytm-watch-next-feed,
+            ytm-item-section-renderer,
+            ytm-section-list-renderer,
+            ytm-slim-owner-renderer,
+            ytm-video-owner-renderer,
+            video-owner-view-model,
+            yt-video-owner-view-model,
+            ytm-channel-thumbnail-with-link-renderer,
+            yt-avatar-shape,
+            yt-decorated-avatar-view-model,
+            yt-avatar-stack-view-model,
+            ytm-subscribe-button-renderer,
+            yt-subscribe-button-view-model,
+            ytm-slim-video-action-bar-renderer,
+            ytm-slim-video-scrollable-action-bar-renderer,
+            slim-video-action-bar-renderer,
+            video-action-bar-view-model,
+            segmented-like-dislike-button-view-model,
+            like-button-view-model,
+            dislike-button-view-model,
+            toggle-button-view-model,
+            ytm-like-button-renderer,
+            ytm-toggle-button-renderer,
+            ytm-comment-section-renderer,
+            ytm-comments-entry-point-header-renderer,
+            ytm-comments-entry-point-teaser-renderer,
+            ytm-engagement-panel-section-list-renderer,
+            ytm-video-description-header-renderer,
+            ytm-structured-description-content-renderer,
+            ytm-metadata-row-container-renderer,
+            ytm-companion-slot,
+            ytm-promoted-sparkles-web-renderer,
+            ytm-merch-shelf-renderer,
+            ytm-ticket-shelf-renderer,
+            ytm-playlist-panel-renderer,
+            ytm-live-chat-frame,
+            ytm-chip-cloud-renderer,
+            ytm-reel-shelf-renderer,
+            ytm-shorts-lockup-view-model,
+            ytm-related-item-renderer,
+            ytm-compact-autoplay-renderer,
+            ytm-compact-video-renderer,
+            ytm-video-with-context-renderer,
+            #related,
+            #comments,
+            .related-items,
 
-            /* Topbar, search, logo, open-app, login */
+            /* Topbar, search, logo, pivot bar, open-app, login, banners */
             ytm-mobile-topbar-renderer,
             #mobile-topbar,
+            #header-bar,
             header.mobile-topbar-header,
             ytm-topbar-logo-renderer,
             ytm-logo-entity,
@@ -56,15 +110,18 @@ object LockedPlayerScriptBuilder {
             button[aria-label*="ログイン"], a[aria-label*="ログイン"],
             button[aria-label*="Sign in"], a[aria-label*="Sign in"],
             ytm-mealbar-promo-renderer, ytm-upsell-dialog-renderer,
-            ytm-statement-banner-renderer, bottom-sheet-container,
+            ytm-statement-banner-renderer,
 
-            /* In-player channel watermark, logo, share, cards, endscreens */
+            /* In-player channel logo, watermark, title link, YouTube logo, share, cards, endscreens, autoplay toggle */
             .branding-img-container,
             .iv-branding,
             .ytp-watermark,
             .annotation,
+            .ytp-title,
+            .ytp-title-text,
             .ytp-title-channel,
             .ytp-title-channel-logo,
+            a.ytp-title-link,
             .ytp-youtube-button,
             .ytp-share-button,
             .ytp-watch-later-button,
@@ -75,109 +132,16 @@ object LockedPlayerScriptBuilder {
             .ytp-ce-element,
             .ytp-endscreen-content,
             .ytp-autonav-endscreen-upnext-container,
+            .ytm-autonav-toggle-button-container,
             .ytp-suggestion-set,
             .videowall-endscreen,
-
-            /* Related / recommended / Shorts / playlists / merch / live chat / promos */
-            ytm-watch-next-results-renderer,
-            ytm-item-section-renderer[section-identifier="related-items"],
-            ytm-related-item-renderer,
-            ytm-compact-autoplay-renderer,
-            ytm-compact-video-renderer,
-            ytm-video-with-context-renderer,
-            ytm-reel-shelf-renderer,
-            ytm-shorts-lockup-view-model,
-            ytm-watch-next-feed,
-            ytm-companion-slot,
-            ytm-promoted-sparkles-web-renderer,
-            ytm-merch-shelf-renderer,
-            ytm-ticket-shelf-renderer,
-            ytm-playlist-panel-renderer,
-            ytm-live-chat-frame,
-            ytm-chip-cloud-renderer,
-            ytm-slim-video-metadata-section-renderer ~ *,
-            .related-items,
-            #related,
-            a[href*="/shorts/"],
-
-            /* Comments (always hidden) */
-            ytm-comment-section-renderer,
-            ytm-comments-entry-point-header-renderer,
-            ytm-comments-entry-point-teaser-renderer,
-            ytm-item-section-renderer[section-identifier="comment-item-section"],
-            ytm-engagement-panel-section-list-renderer,
-            [target-id="engagement-panel-comments-section"],
-            .comment-section-header-renderer,
-            #comments,
-
-            /* Channel logo, avatar, owner bar, subscribe, join (always hidden) */
-            ytm-subscribe-button-renderer,
-            yt-subscribe-button-view-model,
-            ytm-slim-owner-renderer,
-            ytm-video-owner-renderer,
-            video-owner-view-model,
-            yt-video-owner-view-model,
-            ytm-channel-thumbnail-with-link-renderer,
-            yt-avatar-shape,
-            yt-decorated-avatar-view-model,
-            yt-avatar-stack-view-model,
-            .slim-owner-icon-and-title,
-            .slim-owner-profile-icon,
-            .slim-owner-channel-name,
-            .slim-owner-bylines,
-            .slim-owner-subscribe-button,
-            .subscribe-button,
             a[href^="/@"],
             a[href*="/channel/"],
             a[href^="/c/"],
             a[href^="/user/"],
-            button[aria-label*="チャンネル登録"],
-            button[aria-label*="Subscribe"],
-            button[aria-label*="メンバー"],
-            button[aria-label*="Join"],
-            c3-material-button-renderer[aria-label*="登録"],
-
-            /* Views, publish date, "...more", description teaser, hashtags */
-            .slim-video-information-empty-badge,
-            .slim-video-information-subtitle,
-            .slim-video-information-show-more,
-            .slim-video-information-content .secondary-text,
-            .slim-video-information-content .subhead,
-            ytm-slim-video-information-renderer .secondary-text,
-            ytm-slim-video-information-renderer .subhead,
-            ytm-slim-video-information-renderer c3-icon,
-            ytm-slim-video-information-renderer svg,
-            ytm-slim-video-information-renderer img,
-            ytm-video-description-header-renderer,
-            ytm-structured-description-content-renderer,
-            ytm-metadata-row-container-renderer,
-
-            /* Like / Dislike / Share / Save / Action bar (always hidden) */
-            ytm-slim-video-action-bar-renderer,
-            ytm-slim-video-scrollable-action-bar-renderer,
-            slim-video-action-bar-renderer,
-            video-action-bar-view-model,
-            .slim-video-action-bar-actions,
-            segmented-like-dislike-button-view-model,
-            like-button-view-model,
-            dislike-button-view-model,
-            toggle-button-view-model,
-            ytm-like-button-renderer,
-            ytm-toggle-button-renderer,
-            button[aria-label*="高く評価"],
-            button[aria-label*="低く評価"],
-            button[aria-label*="Like"],
-            button[aria-label*="Dislike"],
+            a[href*="/shorts/"],
             button[aria-label*="共有"],
-            button[aria-label*="Share"],
-            button[aria-label*="保存"],
-            button[aria-label*="オフライン"],
-            button[aria-label*="クリップ"],
-            button[aria-label*="Clip"],
-            button[aria-label*="リミックス"],
-            button[aria-label*="Remix"],
-            .slim-video-metadata-actions,
-            .badge-shape-wiz__text {
+            button[aria-label*="Share"] {
               display: none !important;
               visibility: hidden !important;
               height: 0 !important;
@@ -319,65 +283,77 @@ object LockedPlayerScriptBuilder {
 
             function hideEl(el) {
               if (!el || !el.style) return;
-              if (el.querySelector && el.querySelector('video, #player-container-id, .player-container, #movie_player')) return;
+              if (el.querySelector && el.querySelector('video, #player-container-id, #movie_player')) return;
               el.style.setProperty('display', 'none', 'important');
+              el.style.setProperty('visibility', 'hidden', 'important');
+            }
+
+            function findPlayerRoot() {
+              var byId = document.getElementById('player-container-id') || document.getElementById('player');
+              if (byId && byId.querySelector && byId.querySelector('video')) return byId;
+              var mp = document.querySelector('#movie_player, .html5-video-player');
+              if (mp) {
+                var container = mp.closest ? mp.closest('#player-container-id, .player-container, #player') : null;
+                return container || mp;
+              }
+              var v = document.querySelector('video');
+              if (!v) return null;
+              return (v.closest && v.closest('#player-container-id, .player-container, #player, #movie_player, .html5-video-player')) || v.parentElement || v;
+            }
+
+            function isAllowedPlayerSettingsDialog(el) {
+              if (!el) return false;
+              var tag = (el.tagName || '').toLowerCase();
+              var role = el.getAttribute ? (el.getAttribute('role') || '').toLowerCase() : '';
+              if (tag === 'bottom-sheet-container' || tag === 'ytm-dialog-container' || tag === 'dialog' || role === 'dialog') {
+                var txt = (el.innerText || '').toLowerCase();
+                if (!txt) return true;
+                if (txt.indexOf('ログイン') !== -1 || txt.indexOf('sign in') !== -1 ||
+                    txt.indexOf('アプリを開く') !== -1 || txt.indexOf('open app') !== -1 ||
+                    txt.indexOf('コメント') !== -1 || txt.indexOf('comment') !== -1 ||
+                    txt.indexOf('チャンネル登録') !== -1 || txt.indexOf('subscribe') !== -1) {
+                  return false;
+                }
+                return true;
+              }
+              return false;
             }
 
             /**
-             * Strict allowlist sweeper: below the video player, keep ONLY the video title heading.
-             * Removes channel logos, avatars, owner bars, views/date, action buttons, comments, related videos.
+             * Strict video-only allowlist: walks up from the video player root to document.body
+             * and hides EVERY sibling outside the video player (title, views, likes, channel logo/handle,
+             * action bars, description, comments, related videos, topbar, pivot bar).
              */
             function sweepClutterDom() {
               try {
-                var sel = [
-                  'ytm-comment-section-renderer',
-                  'ytm-comments-entry-point-header-renderer',
-                  'ytm-comments-entry-point-teaser-renderer',
-                  'ytm-subscribe-button-renderer',
-                  'yt-subscribe-button-view-model',
-                  'ytm-slim-owner-renderer',
-                  'ytm-video-owner-renderer',
-                  'video-owner-view-model',
-                  'yt-video-owner-view-model',
-                  'ytm-channel-thumbnail-with-link-renderer',
-                  'yt-avatar-shape',
-                  'yt-decorated-avatar-view-model',
-                  'yt-avatar-stack-view-model',
-                  'ytm-slim-video-action-bar-renderer',
-                  'ytm-slim-video-scrollable-action-bar-renderer',
-                  'slim-video-action-bar-renderer',
-                  'video-action-bar-view-model',
-                  'segmented-like-dislike-button-view-model',
-                  'like-button-view-model',
-                  'dislike-button-view-model',
-                  'ytm-like-button-renderer',
-                  '.branding-img-container',
-                  '.iv-branding',
-                  '.ytp-watermark',
-                  '.ytp-title-channel',
-                  '.ytp-youtube-button'
-                ].join(',');
-                var nodes = document.querySelectorAll(sel);
-                for (var i = 0; i < nodes.length; i++) hideEl(nodes[i]);
-
-                // Allowlist walk below the player: keep ONLY the path to the title heading
-                var below = document.querySelector('.watch-below-the-player, ytm-single-column-watch-next-results-renderer');
-                if (below) {
-                  var titleEl = below.querySelector(
-                    'h2.slim-video-information-title, .slim-video-metadata-header h2, ytm-slim-video-information-renderer h2, h2[class*="title"], h1'
-                  );
-                  if (titleEl) {
-                    var cur = titleEl;
-                    while (cur && cur !== below && cur.parentElement) {
-                      var parent = cur.parentElement;
-                      var kids = parent.children;
-                      for (var k = 0; k < kids.length; k++) {
-                        if (kids[k] !== cur) hideEl(kids[k]);
-                      }
-                      cur = parent;
+                var playerRoot = findPlayerRoot();
+                if (playerRoot) {
+                  playerRoot.style.setProperty('top', '0px', 'important');
+                  playerRoot.style.setProperty('margin-top', '0px', 'important');
+                  var cur = playerRoot;
+                  while (cur && cur !== document.body && cur.parentElement) {
+                    var parent = cur.parentElement;
+                    var kids = parent.children;
+                    for (var k = 0; k < kids.length; k++) {
+                      var sibling = kids[k];
+                      if (sibling === cur) continue;
+                      var tag = (sibling.tagName || '').toUpperCase();
+                      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'META') continue;
+                      if (isAllowedPlayerSettingsDialog(sibling)) continue;
+                      hideEl(sibling);
                     }
+                    cur = parent;
                   }
                 }
+
+                // Also strip non-playback clutter inside the player overlay itself
+                var inPlayerClutter = document.querySelectorAll(
+                  '.branding-img-container, .iv-branding, .ytp-watermark, .ytp-title, .ytp-title-channel, ' +
+                  '.ytp-youtube-button, .ytp-share-button, .ytp-watch-later-button, .ytp-cards-button, ' +
+                  '.ytp-cards-teaser, .ytp-suggested-action, .ytp-ce-element, .ytp-endscreen-content, ' +
+                  '.ytm-autonav-toggle-button-container'
+                );
+                for (var i = 0; i < inPlayerClutter.length; i++) hideEl(inPlayerClutter[i]);
               } catch (_) {}
             }
 

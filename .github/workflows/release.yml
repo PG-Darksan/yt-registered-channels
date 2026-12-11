@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.5.0)"
+        description: "Release tag (e.g. v1.5.1)"
         required: true
-        default: "v1.5.0"
+        default: "v1.5.1"
 
 permissions:
   contents: write
@@ -71,17 +71,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## dopagakigoroshi v1.5.0 (Android / Kotlin)
+          ## dopagakigoroshi v1.5.1 (Android / Kotlin)
 
-          - **再生画面を「動画本体とタイトルのみ」に徹底簡素化**: チャンネルロゴ・アバター・チャンネル名・登録ボタン・再生数・投稿日・高評価/共有バー・概要欄・コメント・関連動画・プレイヤー内の透かしロゴを完全除去
-          - **アプリアイコンを刷新**: ドパガキアイコンに赤い `✕` を重ねた専用 Adaptive Icon に変更
-          - **絞り込み欄のワンタッチクリア (`×`) ボタンを搭載**: 動画絞込・メモ絞込・再生画面メモ一覧絞込・URL入力欄すべてにワンタッチクリアを追加（0件時の「絞込を解除」ボタンも搭載）
-          - **学習・集中向け機能を追加**:
-            - 動画ごとの再生位置自動保存 ＆ 続きから自動再生（サムネイル下部に進捗バー表示）
-            - **A-B 区間リピート** (`AB` ボタンで難所・語学リスニング箇所を反復再生)
-            - 再生画面メモの **現在時刻ワンタップ挿入 (`+ mm:ss`) ＆ メモ一覧からのタイムスタンプジャンプ (`▶ mm:ss`)**
-            - **広告スキップ自動押下**・**動画画面の白黒表示モード**・**再生中の画面スリープ防止**
-            - `視聴済` バッジタップで未視聴に戻せるトグル機能
+          - **再生画面を「動画本体のみ」に徹底修正**: 動画プレイヤー外の DOM 要素をホワイトリスト方式で完全除去し、動画下のタイトル・高評価・再生数・チャンネルロゴ・チャンネルアドレス（`@handle`）・概要欄・コメント・関連動画が一切表示されないよう修正（タイトルは上部のアプリヘッダーに最大 2 行で表示）
+          - ドパガキ✕アプリアイコン・全絞り込み欄のワンタッチクリア・続きから再生・A-B 区間リピート・タイムスタンプ付きメモ＆ジャンプ・広告自動スキップ・動画白黒モード・ヘッダー/フッター折り畳み 継続搭載
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "dopagakigoroshi-${TAG_NAME}-release.apk" --clobber
