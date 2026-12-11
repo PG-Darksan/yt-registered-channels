@@ -224,6 +224,15 @@
                 android:text="+10s"
                 android:textColor="@color/text_secondary" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPlayerAbRepeat"
+                style="@style/Widget.Dopagakiller.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:text="AB"
+                android:textColor="@color/text_secondary" />
+
             <View
                 android:layout_width="0dp"
                 android:layout_height="1dp"

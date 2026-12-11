@@ -113,10 +113,22 @@ data class MemoItem(
     }
 }
 
+data class VideoProgress(
+    val positionSec: Int,
+    val durationSec: Int
+) {
+    fun progressPercent(): Int {
+        if (durationSec <= 0 || positionSec <= 0) return 0
+        return ((positionSec.toFloat() / durationSec.toFloat()) * 100f).toInt().coerceIn(0, 100)
+    }
+}
+
 data class AntiDopamineSettings(
     val excludeShorts: Boolean = true,
     val grayscaleThumbnails: Boolean = true,
     val hideThumbnailsCompletely: Boolean = false,
+    val grayscalePlayerScreen: Boolean = false,
     val defaultPlaybackRate: Float = 1.5f,
-    val applyRateToAds: Boolean = true
+    val applyRateToAds: Boolean = true,
+    val autoClickAdSkip: Boolean = true
 )

@@ -48,6 +48,17 @@
                 android:textColor="#FFFFFF"
                 android:textSize="11sp"
                 android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/pbThumbProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_gravity="bottom"
+                android:max="100"
+                android:progressBackgroundTint="#55000000"
+                android:progressTint="@color/accent_primary"
+                android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>
 
@@ -115,6 +126,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
             android:text="視聴済"
             android:textColor="@color/text_secondary"
             android:textSize="11sp"

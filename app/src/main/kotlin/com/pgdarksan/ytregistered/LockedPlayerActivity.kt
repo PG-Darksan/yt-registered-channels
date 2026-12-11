@@ -4,8 +4,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -17,6 +23,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -49,6 +56,12 @@ class LockedPlayerActivity : AppCompatActivity() {
 
     private var playbackRate = 1.5f
     private var isAdPlaying = false
+    private var isPlaying = false
+    private var currentTimeSec = 0
+    private var durationSec = 0
+    private var pendingResumeSec = -1
+    private var abStartSec = -1
+    private var abEndSec = -1
     private var downloadJob: Job? = null
 
     private var isHeaderCollapsed = false
@@ -61,8 +74,19 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val progressSaveRunnable = object : Runnable {
+        override fun run() {
+            if (isPlaying && !isAdPlaying && currentTimeSec >= 5) {
+                prefs.videoCacheRepository.saveVideoProgress(videoId, currentTimeSec, durationSec)
+            }
+            mainHandler.postDelayed(this, 5000L)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         b = ActivityLockedPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
@@ -84,12 +108,18 @@ class LockedPlayerActivity : AppCompatActivity() {
         }
 
         prefs.videoCacheRepository.markWatched(videoId)
+        val savedProgress = prefs.videoCacheRepository.getVideoProgress(videoId)
+        if (savedProgress != null && savedProgress.positionSec >= 5) {
+            pendingResumeSec = savedProgress.positionSec
+        }
         b.tvPlayerVideoTitle.text = videoTitle.ifBlank { videoId }
 
         setupWebView()
         setupControls()
         setupBackHandler()
+        applyPlayerGrayscale()
         updateSpeedUi(syncBar = true)
+        updateAbRepeatUi()
         loadAuthorizedVideo()
     }
 
@@ -135,6 +165,17 @@ class LockedPlayerActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private fun applyPlayerGrayscale() {
+        if (settings.grayscalePlayerScreen) {
+            val paint = Paint().apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            }
+            b.playerWebView.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+        } else {
+            b.playerWebView.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+    }
+
     private fun loadAuthorizedVideo() {
         b.playerWebView.loadUrl("https://m.youtube.com/watch?v=$videoId")
     }
@@ -172,6 +213,16 @@ class LockedPlayerActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectLockdown()
+                if (pendingResumeSec >= 5) {
+                    val sec = pendingResumeSec
+                    pendingResumeSec = -1
+                    b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekToScript(sec), null)
+                    Toast.makeText(
+                        this@LockedPlayerActivity,
+                        "前回 ${TimeFormatter.formatDurationShort(sec)} から再開",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
 
@@ -264,6 +315,7 @@ class LockedPlayerActivity : AppCompatActivity() {
         b.btnPlayerSeekFwd.setOnClickListener {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekByScript(10), null)
         }
+        b.btnPlayerAbRepeat.setOnClickListener { cycleAbRepeat() }
 
         b.btnPlayerDownloadMp4.setOnClickListener {
             if (downloadJob?.isActive == true) return@setOnClickListener
@@ -296,22 +348,87 @@ class LockedPlayerActivity : AppCompatActivity() {
         }
 
         b.btnPlayerWriteMemo.setOnClickListener {
-            MemoEditorBottomSheet.show(this, existing = null) { saved ->
+            MemoEditorBottomSheet.show(
+                context = this,
+                existing = null,
+                currentTimestampSec = if (!isAdPlaying) currentTimeSec else null
+            ) { saved ->
                 prefs.memoRepository.upsert(saved)
                 Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
             }
         }
 
         b.btnPlayerMemoList.setOnClickListener {
-            MemoListBottomSheet.show(this, prefs.memoRepository)
+            MemoListBottomSheet.show(
+                context = this,
+                repo = prefs.memoRepository,
+                currentTimestampSec = if (!isAdPlaying) currentTimeSec else null,
+                onJumpToSec = { sec ->
+                    b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekToScript(sec), null)
+                }
+            )
+        }
+    }
+
+    private fun cycleAbRepeat() {
+        when {
+            abStartSec < 0 -> {
+                abStartSec = currentTimeSec.coerceAtLeast(0)
+                abEndSec = -1
+                updateAbRepeatUi()
+                Toast.makeText(this, "A地点: ${TimeFormatter.formatDurationShort(abStartSec)}", Toast.LENGTH_SHORT).show()
+            }
+            abEndSec < 0 -> {
+                if (currentTimeSec <= abStartSec + 1) {
+                    Toast.makeText(this, "A地点より後で押してください", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                abEndSec = currentTimeSec
+                b.playerWebView.evaluateJavascript(
+                    LockedPlayerScriptBuilder.buildSetAbLoopScript(abStartSec, abEndSec),
+                    null
+                )
+                updateAbRepeatUi()
+                Toast.makeText(
+                    this,
+                    "A-B リピート (${TimeFormatter.formatDurationShort(abStartSec)}〜${TimeFormatter.formatDurationShort(abEndSec)})",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            else -> {
+                abStartSec = -1
+                abEndSec = -1
+                b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildClearAbLoopScript(), null)
+                updateAbRepeatUi()
+                Toast.makeText(this, "A-B 解除", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun updateAbRepeatUi() {
+        when {
+            abStartSec < 0 -> {
+                b.btnPlayerAbRepeat.text = "AB"
+                b.btnPlayerAbRepeat.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            abEndSec < 0 -> {
+                b.btnPlayerAbRepeat.text = "A→"
+                b.btnPlayerAbRepeat.setTextColor(ContextCompat.getColor(this, R.color.accent_warn))
+            }
+            else -> {
+                b.btnPlayerAbRepeat.text = "A-B"
+                b.btnPlayerAbRepeat.setTextColor(ContextCompat.getColor(this, R.color.accent_primary))
+            }
         }
     }
 
     private fun showSpeedOptionsDialog() {
         val adLabel = if (settings.applyRateToAds) "広告にも倍率適用: ON → OFF" else "広告にも倍率適用: OFF → ON"
-        val items = arrayOf("1.0x にリセット", adLabel)
+        val skipLabel = if (settings.autoClickAdSkip) "広告スキップ自動押下: ON → OFF" else "広告スキップ自動押下: OFF → ON"
+        val grayLabel = if (settings.grayscalePlayerScreen) "動画画面 白黒: ON → OFF" else "動画画面 白黒: OFF → ON"
+        val items = arrayOf("1.0x にリセット", adLabel, skipLabel, grayLabel)
         AlertDialog.Builder(this)
-            .setTitle("再生速度 (${TimeFormatter.formatRate(playbackRate)})")
+            .setTitle("再生設定 (${TimeFormatter.formatRate(playbackRate)})")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> setPlaybackRate(1.0f, syncBar = true)
@@ -319,6 +436,16 @@ class LockedPlayerActivity : AppCompatActivity() {
                         settings = settings.copy(applyRateToAds = !settings.applyRateToAds)
                         prefs.saveAntiDopamineSettings(settings)
                         setPlaybackRate(playbackRate, syncBar = false)
+                    }
+                    2 -> {
+                        settings = settings.copy(autoClickAdSkip = !settings.autoClickAdSkip)
+                        prefs.saveAntiDopamineSettings(settings)
+                        setPlaybackRate(playbackRate, syncBar = false)
+                    }
+                    3 -> {
+                        settings = settings.copy(grayscalePlayerScreen = !settings.grayscalePlayerScreen)
+                        prefs.saveAntiDopamineSettings(settings)
+                        applyPlayerGrayscale()
                     }
                 }
             }
@@ -343,7 +470,8 @@ class LockedPlayerActivity : AppCompatActivity() {
             LockedPlayerScriptBuilder.buildUpdateRateScript(
                 allowedVideoId = videoId,
                 rate = playbackRate,
-                applyToAds = settings.applyRateToAds
+                applyToAds = settings.applyRateToAds,
+                autoClickAdSkip = settings.autoClickAdSkip
             ),
             null
         )
@@ -360,7 +488,8 @@ class LockedPlayerActivity : AppCompatActivity() {
             LockedPlayerScriptBuilder.buildBootstrapScript(
                 allowedVideoId = videoId,
                 playbackRate = playbackRate,
-                applyToAds = settings.applyRateToAds
+                applyToAds = settings.applyRateToAds,
+                autoClickAdSkip = settings.autoClickAdSkip
             ),
             null
         )
@@ -369,14 +498,21 @@ class LockedPlayerActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         b.playerWebView.onResume()
+        mainHandler.removeCallbacks(progressSaveRunnable)
+        mainHandler.postDelayed(progressSaveRunnable, 5000L)
     }
 
     override fun onPause() {
+        mainHandler.removeCallbacks(progressSaveRunnable)
+        if (!isAdPlaying && currentTimeSec >= 5) {
+            prefs.videoCacheRepository.saveVideoProgress(videoId, currentTimeSec, durationSec)
+        }
         b.playerWebView.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         downloadJob?.cancel()
         b.playerWebView.destroy()
         super.onDestroy()
@@ -388,8 +524,17 @@ class LockedPlayerActivity : AppCompatActivity() {
             try {
                 val obj = JSONObject(jsonStr)
                 val ad = obj.optBoolean("isAd", false)
-                if (ad != isAdPlaying) {
-                    isAdPlaying = ad
+                val cur = obj.optInt("currentTime", 0)
+                val dur = obj.optInt("duration", 0)
+                val playing = obj.optBoolean("isPlaying", false)
+                val adChanged = ad != isAdPlaying
+                isAdPlaying = ad
+                isPlaying = playing
+                if (!ad) {
+                    currentTimeSec = cur
+                    if (dur > 0) durationSec = dur
+                }
+                if (adChanged) {
                     runOnUiThread { updateSpeedUi(syncBar = false) }
                 }
             } catch (_: Exception) {

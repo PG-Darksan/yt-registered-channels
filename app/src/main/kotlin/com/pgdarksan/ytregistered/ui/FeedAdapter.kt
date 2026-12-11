@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.pgdarksan.ytregistered.data.FeedVideo
+import com.pgdarksan.ytregistered.data.VideoProgress
 import com.pgdarksan.ytregistered.databinding.ItemFeedVideoBinding
 import com.pgdarksan.ytregistered.logic.TimeFormatter
 import com.pgdarksan.ytregistered.network.ThumbnailLoader
@@ -18,6 +19,7 @@ class FeedAdapter(
     private val onClickMp4: (FeedVideo) -> Unit,
     private val onClickMemo: (FeedVideo) -> Unit,
     private val onDeleteVideo: (FeedVideo) -> Unit,
+    private val onToggleWatched: (FeedVideo) -> Unit,
     private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
     private val onSelectionChanged: (Int) -> Unit
 ) : RecyclerView.Adapter<FeedAdapter.VH>() {
@@ -26,18 +28,21 @@ class FeedAdapter(
     private val selectedIds = linkedSetOf<String>()
     private var selectionMode = false
     private var watchedIds: Set<String> = emptySet()
+    private var progressByVideoId: Map<String, VideoProgress> = emptyMap()
     private var grayscaleThumbs = true
     private var hideThumbs = false
 
     fun submit(
         videos: List<FeedVideo>,
         watched: Set<String>,
+        progressMap: Map<String, VideoProgress>,
         grayscale: Boolean,
         hideThumbnails: Boolean
     ) {
         items.clear()
         items.addAll(videos)
         watchedIds = watched
+        progressByVideoId = progressMap
         grayscaleThumbs = grayscale
         hideThumbs = hideThumbnails
         val validIds = videos.map { it.videoId }.toSet()
@@ -102,8 +107,15 @@ class FeedAdapter(
         }
 
         val watched = video.videoId in watchedIds
+        val progress = progressByVideoId[video.videoId]
         b.tvWatchedBadge.visibility = if (watched) View.VISIBLE else View.GONE
-        b.root.alpha = if (watched) 0.72f else 1.0f
+        b.tvWatchedBadge.text = if (progress != null) {
+            "続き ${TimeFormatter.formatDurationShort(progress.positionSec)}"
+        } else {
+            "視聴済"
+        }
+        b.tvWatchedBadge.setOnClickListener { onToggleWatched(video) }
+        b.root.alpha = if (watched && progress == null) 0.72f else 1.0f
 
         if (hideThumbs) {
             b.thumbContainer.visibility = View.GONE
@@ -115,6 +127,13 @@ class FeedAdapter(
                 b.tvFeedDuration.text = video.durationText
             } else {
                 b.tvFeedDuration.visibility = View.GONE
+            }
+            val pct = progress?.progressPercent() ?: 0
+            if (pct in 1..99) {
+                b.pbThumbProgress.visibility = View.VISIBLE
+                b.pbThumbProgress.progress = pct
+            } else {
+                b.pbThumbProgress.visibility = View.GONE
             }
         }
 

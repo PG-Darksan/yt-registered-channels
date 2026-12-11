@@ -28,8 +28,10 @@ class AppPrefs(context: Context) {
         excludeShorts = store.getBoolean("os_exclude_shorts", true),
         grayscaleThumbnails = store.getBoolean("os_grayscale_thumbs", true),
         hideThumbnailsCompletely = store.getBoolean("os_hide_thumbs", false),
+        grayscalePlayerScreen = store.getBoolean("os_grayscale_player", false),
         defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f).coerceIn(0.25f, 16.0f),
-        applyRateToAds = store.getBoolean("os_apply_rate_ads", true)
+        applyRateToAds = store.getBoolean("os_apply_rate_ads", true),
+        autoClickAdSkip = store.getBoolean("os_auto_skip_ad", true)
     )
 
     fun saveAntiDopamineSettings(s: AntiDopamineSettings) {
@@ -37,8 +39,10 @@ class AppPrefs(context: Context) {
             .putBoolean("os_exclude_shorts", s.excludeShorts)
             .putBoolean("os_grayscale_thumbs", s.grayscaleThumbnails)
             .putBoolean("os_hide_thumbs", s.hideThumbnailsCompletely)
+            .putBoolean("os_grayscale_player", s.grayscalePlayerScreen)
             .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(0.25f, 16.0f))
             .putBoolean("os_apply_rate_ads", s.applyRateToAds)
+            .putBoolean("os_auto_skip_ad", s.autoClickAdSkip)
             .apply()
     }
 

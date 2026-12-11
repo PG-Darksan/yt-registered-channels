@@ -50,21 +50,43 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <EditText
-                android:id="@+id/etQuickUrl"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="38dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_surface"
-                android:hint="@string/url_input_hint"
-                android:imeOptions="actionGo"
-                android:inputType="textUri"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="12sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etQuickUrl"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="@string/url_input_hint"
+                    android:imeOptions="actionGo"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="4dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <ImageView
+                    android:id="@+id/btnClearQuickUrl"
+                    android:layout_width="32dp"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:contentDescription="URL欄をクリア"
+                    android:focusable="true"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_close_small"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnQuickPasteUrl"
@@ -210,20 +232,42 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="4dp">
 
-                <EditText
-                    android:id="@+id/etFeedSearch"
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="38dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_pill_surface"
-                    android:hint="絞込"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingHorizontal="10dp"
-                    android:singleLine="true"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/etFeedSearch"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:hint="絞込"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="4dp"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <ImageView
+                        android:id="@+id/btnClearFeedSearch"
+                        android:layout_width="34dp"
+                        android:layout_height="match_parent"
+                        android:clickable="true"
+                        android:contentDescription="絞込をクリア"
+                        android:focusable="true"
+                        android:padding="10dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_close_small"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFeedSort"
@@ -369,6 +413,15 @@
                             android:paddingRight="18dp"
                             android:text="+ URLから登録"
                             android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnClearFeedFilters"
+                            style="@style/Widget.Dopagakiller.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="絞込を解除"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
             </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
@@ -469,19 +522,42 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/etMemoSearchTab"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="38dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_pill_surface"
-                android:hint="絞込"
-                android:inputType="text"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="13sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etMemoSearchTab"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="絞込"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="4dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <ImageView
+                    android:id="@+id/btnClearMemoSearchTab"
+                    android:layout_width="34dp"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:contentDescription="絞込をクリア"
+                    android:focusable="true"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_close_small"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tvMemoEmptyTab"
@@ -536,10 +612,24 @@
                     android:textColor="@color/text_primary" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swGrayscalePlayer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="動画画面を白黒にする"
+                    android:textColor="@color/text_primary" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/swApplyRateToAds"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="広告にも倍率適用"
+                    android:textColor="@color/text_primary" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swAutoSkipAd"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="広告スキップ自動押下"
                     android:textColor="@color/text_primary" />
 
                 <LinearLayout

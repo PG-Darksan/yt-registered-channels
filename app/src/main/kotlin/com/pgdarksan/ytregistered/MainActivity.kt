@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         settings = prefs.loadAntiDopamineSettings()
-        syncGuardSpeedSlider()
+        syncGuardSettingsUi()
         updateDismissedRestoreButton()
         renderFeedList()
         renderMemosTab()
@@ -223,7 +223,18 @@ class MainActivity : AppCompatActivity() {
             applyBarVisibilityAndInsets()
         }
 
-        // Inline URL bar (clears every time fetch starts)
+        // Inline URL bar (one-touch clear + auto clears on every fetch)
+        b.etQuickUrl.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                b.btnClearQuickUrl.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        b.btnClearQuickUrl.setOnClickListener {
+            b.etQuickUrl.text?.clear()
+        }
+
         val submitQuickUrl = {
             val raw = b.etQuickUrl.text?.toString()?.trim().orEmpty()
             hideKeyboard(b.etQuickUrl)
@@ -339,6 +350,18 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onDeleteVideo = { video -> deleteVideosFromFeed(listOf(video)) },
+            onToggleWatched = { video ->
+                val nowWatched = prefs.videoCacheRepository.toggleWatched(video.videoId)
+                if (!nowWatched) {
+                    prefs.videoCacheRepository.saveVideoProgress(video.videoId, 0, 0)
+                }
+                renderFeedList()
+                Toast.makeText(
+                    this,
+                    if (nowWatched) "視聴済にしました" else "未視聴に戻しました",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
             onStartDrag = { holder ->
                 if (!feedAdapter.isSelectionMode()) {
                     feedTouchHelper.startDrag(holder)
@@ -411,10 +434,23 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 feedQuery = s?.toString().orEmpty()
+                b.btnClearFeedSearch.visibility = if (feedQuery.isEmpty()) View.GONE else View.VISIBLE
                 renderFeedList()
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+        b.btnClearFeedSearch.setOnClickListener {
+            b.etFeedSearch.text?.clear()
+            hideKeyboard(b.etFeedSearch)
+        }
+
+        b.btnClearFeedFilters.setOnClickListener {
+            b.etFeedSearch.text?.clear()
+            b.chipUnwatchedOnly.isChecked = false
+            selectedChannelIdFilter = null
+            rebuildChannelFilterChips(prefs.channelRepository.loadAll().filter { it.enabled })
+            renderFeedList()
+        }
 
         b.chipUnwatchedOnly.setOnCheckedChangeListener { _, checked ->
             onlyUnwatched = checked
@@ -562,10 +598,15 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 memoSearchQuery = s?.toString().orEmpty()
+                b.btnClearMemoSearchTab.visibility = if (memoSearchQuery.isEmpty()) View.GONE else View.VISIBLE
                 renderMemosTab()
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+        b.btnClearMemoSearchTab.setOnClickListener {
+            b.etMemoSearchTab.text?.clear()
+            hideKeyboard(b.etMemoSearchTab)
+        }
 
         b.btnNewMemoTab.setOnClickListener {
             MemoEditorBottomSheet.show(this, existing = null) { saved ->
@@ -579,7 +620,7 @@ class MainActivity : AppCompatActivity() {
         b.sbGuardDefaultSpeed.max = TimeFormatter.SLIDER_MAX
         b.tvGuardSpeedMin.text = TimeFormatter.formatRate(TimeFormatter.MIN_RATE)
         b.tvGuardSpeedMax.text = TimeFormatter.formatRate(TimeFormatter.MAX_RATE)
-        syncGuardSpeedSlider()
+        syncGuardSettingsUi()
         b.sbGuardDefaultSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -596,14 +637,12 @@ class MainActivity : AppCompatActivity() {
             syncGuardSpeedSlider()
         }
 
-        b.swExcludeShorts.isChecked = settings.excludeShorts
         b.swExcludeShorts.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(excludeShorts = checked)) }
-        b.swGrayscaleThumbs.isChecked = settings.grayscaleThumbnails
         b.swGrayscaleThumbs.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(grayscaleThumbnails = checked)) }
-        b.swHideThumbs.isChecked = settings.hideThumbnailsCompletely
         b.swHideThumbs.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(hideThumbnailsCompletely = checked)) }
-        b.swApplyRateToAds.isChecked = settings.applyRateToAds
+        b.swGrayscalePlayer.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(grayscalePlayerScreen = checked)) }
         b.swApplyRateToAds.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(applyRateToAds = checked)) }
+        b.swAutoSkipAd.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(autoClickAdSkip = checked)) }
 
         b.btnRestoreDismissedVideos.setOnClickListener {
             prefs.videoCacheRepository.clearDismissedVideoIds()
@@ -612,6 +651,16 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "削除した動画を再取得します", Toast.LENGTH_SHORT).show()
         }
         updateDismissedRestoreButton()
+    }
+
+    private fun syncGuardSettingsUi() {
+        syncGuardSpeedSlider()
+        if (b.swExcludeShorts.isChecked != settings.excludeShorts) b.swExcludeShorts.isChecked = settings.excludeShorts
+        if (b.swGrayscaleThumbs.isChecked != settings.grayscaleThumbnails) b.swGrayscaleThumbs.isChecked = settings.grayscaleThumbnails
+        if (b.swHideThumbs.isChecked != settings.hideThumbnailsCompletely) b.swHideThumbs.isChecked = settings.hideThumbnailsCompletely
+        if (b.swGrayscalePlayer.isChecked != settings.grayscalePlayerScreen) b.swGrayscalePlayer.isChecked = settings.grayscalePlayerScreen
+        if (b.swApplyRateToAds.isChecked != settings.applyRateToAds) b.swApplyRateToAds.isChecked = settings.applyRateToAds
+        if (b.swAutoSkipAd.isChecked != settings.autoClickAdSkip) b.swAutoSkipAd.isChecked = settings.autoClickAdSkip
     }
 
     private fun updateDismissedRestoreButton() {
@@ -678,6 +727,7 @@ class MainActivity : AppCompatActivity() {
         val channels = prefs.channelRepository.loadAll()
         val enabledIds = channels.filter { it.enabled }.map { it.channelId }.toSet()
         val watched = prefs.videoCacheRepository.getWatchedVideoIds()
+        val progressMap = prefs.videoCacheRepository.getAllVideoProgress()
         val q = feedQuery.trim().lowercase()
 
         val filtered = allCachedVideos.filter { v ->
@@ -695,16 +745,25 @@ class MainActivity : AppCompatActivity() {
             b.rvFeed.visibility = View.GONE
             b.tvEmptyFeedTitle.text = "チャンネル未登録"
             b.btnEmptyAddChannel.visibility = View.VISIBLE
+            b.btnClearFeedFilters.visibility = View.GONE
         } else if (sorted.isEmpty()) {
             if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
             b.emptyFeedState.visibility = View.VISIBLE
             b.rvFeed.visibility = View.GONE
             b.tvEmptyFeedTitle.text = "該当動画なし"
             b.btnEmptyAddChannel.visibility = View.GONE
+            val hasActiveFilters = q.isNotEmpty() || onlyUnwatched || selectedChannelIdFilter != null
+            b.btnClearFeedFilters.visibility = if (hasActiveFilters) View.VISIBLE else View.GONE
         } else {
             b.emptyFeedState.visibility = View.GONE
             b.rvFeed.visibility = View.VISIBLE
-            feedAdapter.submit(sorted, watched, settings.grayscaleThumbnails, settings.hideThumbnailsCompletely)
+            feedAdapter.submit(
+                videos = sorted,
+                watched = watched,
+                progressMap = progressMap,
+                grayscale = settings.grayscaleThumbnails,
+                hideThumbnails = settings.hideThumbnailsCompletely
+            )
         }
     }
 

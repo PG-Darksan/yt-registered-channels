@@ -4,20 +4,49 @@ import org.json.JSONObject
 
 /**
  * Generates CSS + JS injected into LockedPlayerActivity's WebView:
- *  1. Permanently hides comments, subscribe button, channel owner row, like/dislike/share action bar,
- *     related videos, top search bar, logo, Shorts, endscreens, login prompts, and Open-App banners.
- *  2. Monitors location.href & History API every 200ms to block any navigation away from allowedVideoId.
- *  3. Enforces Autoplay OFF and playback speed (including ads).
+ *  1. Strips everything except the video player itself and the video title:
+ *     hides channel logo/avatar, channel owner row, subscribe/join, views/date/description,
+ *     like/dislike/share/action bar, comments, related videos, Shorts, player watermarks,
+ *     top search bar, YouTube logo, login prompts, and Open-App banners.
+ *  2. Monitors location.href & History API to block any navigation away from allowedVideoId.
+ *  3. Enforces Autoplay OFF, playback speed (including ads), auto ad-skip, seek-to-resume,
+ *     and A-B section repeat for focused learning.
  */
 object LockedPlayerScriptBuilder {
 
     fun buildLockdownCss(): String {
         return """
+            html, body, ytm-app, ytm-watch, .watch-below-the-player,
+            ytm-single-column-watch-next-results-renderer,
+            ytm-slim-video-metadata-section-renderer,
+            ytm-slim-video-information-renderer {
+              background: #111214 !important;
+              background-color: #111214 !important;
+              color: #F4F4F5 !important;
+            }
+
+            /* Keep video title clean and non-interactive (no channel/description drawer) */
+            ytm-slim-video-information-renderer,
+            .slim-video-metadata-header {
+              pointer-events: none !important;
+              border: none !important;
+              box-shadow: none !important;
+            }
+            h2.slim-video-information-title,
+            .slim-video-metadata-header h2,
+            ytm-slim-video-information-renderer h2 {
+              color: #F4F4F5 !important;
+              font-size: 15px !important;
+              line-height: 1.45 !important;
+              padding: 4px 2px !important;
+            }
+
             /* Topbar, search, logo, open-app, login */
             ytm-mobile-topbar-renderer,
             #mobile-topbar,
             header.mobile-topbar-header,
             ytm-topbar-logo-renderer,
+            ytm-logo-entity,
             ytm-pivot-bar-renderer,
             ytm-app-promo, ytm-open-app-button, ytm-open-app-renderer, ytm-open-app,
             a[aria-label*="アプリを開く"], button[aria-label*="アプリを開く"],
@@ -27,8 +56,29 @@ object LockedPlayerScriptBuilder {
             button[aria-label*="ログイン"], a[aria-label*="ログイン"],
             button[aria-label*="Sign in"], a[aria-label*="Sign in"],
             ytm-mealbar-promo-renderer, ytm-upsell-dialog-renderer,
+            ytm-statement-banner-renderer, bottom-sheet-container,
 
-            /* Related / recommended / Shorts / endscreen */
+            /* In-player channel watermark, logo, share, cards, endscreens */
+            .branding-img-container,
+            .iv-branding,
+            .ytp-watermark,
+            .annotation,
+            .ytp-title-channel,
+            .ytp-title-channel-logo,
+            .ytp-youtube-button,
+            .ytp-share-button,
+            .ytp-watch-later-button,
+            .ytp-cards-button,
+            .ytp-cards-teaser,
+            .ytp-suggested-action,
+            .ytm-paid-content-overlay,
+            .ytp-ce-element,
+            .ytp-endscreen-content,
+            .ytp-autonav-endscreen-upnext-container,
+            .ytp-suggestion-set,
+            .videowall-endscreen,
+
+            /* Related / recommended / Shorts / playlists / merch / live chat / promos */
             ytm-watch-next-results-renderer,
             ytm-item-section-renderer[section-identifier="related-items"],
             ytm-related-item-renderer,
@@ -38,14 +88,16 @@ object LockedPlayerScriptBuilder {
             ytm-reel-shelf-renderer,
             ytm-shorts-lockup-view-model,
             ytm-watch-next-feed,
-            ytm-slim-video-metadata-section-renderer ~ ytm-item-section-renderer,
+            ytm-companion-slot,
+            ytm-promoted-sparkles-web-renderer,
+            ytm-merch-shelf-renderer,
+            ytm-ticket-shelf-renderer,
+            ytm-playlist-panel-renderer,
+            ytm-live-chat-frame,
+            ytm-chip-cloud-renderer,
+            ytm-slim-video-metadata-section-renderer ~ *,
             .related-items,
             #related,
-            .ytp-ce-element,
-            .ytp-endscreen-content,
-            .ytp-autonav-endscreen-upnext-container,
-            .ytp-suggestion-set,
-            .videowall-endscreen,
             a[href*="/shorts/"],
 
             /* Comments (always hidden) */
@@ -58,20 +110,53 @@ object LockedPlayerScriptBuilder {
             .comment-section-header-renderer,
             #comments,
 
-            /* Subscribe & Channel owner bar (always hidden) */
+            /* Channel logo, avatar, owner bar, subscribe, join (always hidden) */
             ytm-subscribe-button-renderer,
             yt-subscribe-button-view-model,
             ytm-slim-owner-renderer,
             ytm-video-owner-renderer,
+            video-owner-view-model,
+            yt-video-owner-view-model,
+            ytm-channel-thumbnail-with-link-renderer,
+            yt-avatar-shape,
+            yt-decorated-avatar-view-model,
+            yt-avatar-stack-view-model,
+            .slim-owner-icon-and-title,
+            .slim-owner-profile-icon,
+            .slim-owner-channel-name,
+            .slim-owner-bylines,
             .slim-owner-subscribe-button,
             .subscribe-button,
+            a[href^="/@"],
+            a[href*="/channel/"],
+            a[href^="/c/"],
+            a[href^="/user/"],
             button[aria-label*="チャンネル登録"],
             button[aria-label*="Subscribe"],
+            button[aria-label*="メンバー"],
+            button[aria-label*="Join"],
             c3-material-button-renderer[aria-label*="登録"],
+
+            /* Views, publish date, "...more", description teaser, hashtags */
+            .slim-video-information-empty-badge,
+            .slim-video-information-subtitle,
+            .slim-video-information-show-more,
+            .slim-video-information-content .secondary-text,
+            .slim-video-information-content .subhead,
+            ytm-slim-video-information-renderer .secondary-text,
+            ytm-slim-video-information-renderer .subhead,
+            ytm-slim-video-information-renderer c3-icon,
+            ytm-slim-video-information-renderer svg,
+            ytm-slim-video-information-renderer img,
+            ytm-video-description-header-renderer,
+            ytm-structured-description-content-renderer,
+            ytm-metadata-row-container-renderer,
 
             /* Like / Dislike / Share / Save / Action bar (always hidden) */
             ytm-slim-video-action-bar-renderer,
             ytm-slim-video-scrollable-action-bar-renderer,
+            slim-video-action-bar-renderer,
+            video-action-bar-view-model,
             .slim-video-action-bar-actions,
             segmented-like-dislike-button-view-model,
             like-button-view-model,
@@ -87,8 +172,11 @@ object LockedPlayerScriptBuilder {
             button[aria-label*="Share"],
             button[aria-label*="保存"],
             button[aria-label*="オフライン"],
+            button[aria-label*="クリップ"],
+            button[aria-label*="Clip"],
+            button[aria-label*="リミックス"],
+            button[aria-label*="Remix"],
             .slim-video-metadata-actions,
-            .slim-owner-icon-and-title,
             .badge-shape-wiz__text {
               display: none !important;
               visibility: hidden !important;
@@ -105,12 +193,14 @@ object LockedPlayerScriptBuilder {
     fun buildBootstrapScript(
         allowedVideoId: String,
         playbackRate: Float,
-        applyToAds: Boolean
+        applyToAds: Boolean,
+        autoClickAdSkip: Boolean = true
     ): String {
         val cfg = JSONObject().apply {
             put("allowedVideoId", allowedVideoId)
             put("playbackRate", playbackRate.coerceIn(0.25f, 16.0f).toDouble())
             put("applyToAds", applyToAds)
+            put("autoClickAdSkip", autoClickAdSkip)
         }.toString()
         val cssJson = JSONObject.quote(buildLockdownCss())
 
@@ -141,7 +231,21 @@ object LockedPlayerScriptBuilder {
             var rateDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'playbackRate');
             var defRateDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'defaultPlaybackRate');
 
-            var state = { cfg: CFG, internalSetting: false, lastReport: 0 };
+            var state = {
+              cfg: CFG,
+              internalSetting: false,
+              lastReport: 0,
+              abStart: -1,
+              abEnd: -1
+            };
+
+            function isVisible(el) {
+              if (!el) return false;
+              var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+              if (style && (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')) return false;
+              var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+              return !rect || (rect.width > 0 && rect.height > 0);
+            }
 
             function detectAd() {
               try {
@@ -154,6 +258,18 @@ object LockedPlayerScriptBuilder {
                 }
               } catch (_) {}
               return false;
+            }
+
+            function maybeClickAdSkip(isAd) {
+              if (!isAd || !state.cfg.autoClickAdSkip) return;
+              try {
+                var skipBtns = document.querySelectorAll(
+                  '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[class*="skip-ad"]'
+                );
+                for (var i = 0; i < skipBtns.length; i++) {
+                  if (isVisible(skipBtns[i])) { skipBtns[i].click(); break; }
+                }
+              } catch (_) {}
             }
 
             function desiredRate(isAd) {
@@ -201,6 +317,16 @@ object LockedPlayerScriptBuilder {
               } catch (_) {}
             }
 
+            function hideEl(el) {
+              if (!el || !el.style) return;
+              if (el.querySelector && el.querySelector('video, #player-container-id, .player-container, #movie_player')) return;
+              el.style.setProperty('display', 'none', 'important');
+            }
+
+            /**
+             * Strict allowlist sweeper: below the video player, keep ONLY the video title heading.
+             * Removes channel logos, avatars, owner bars, views/date, action buttons, comments, related videos.
+             */
             function sweepClutterDom() {
               try {
                 var sel = [
@@ -211,16 +337,46 @@ object LockedPlayerScriptBuilder {
                   'yt-subscribe-button-view-model',
                   'ytm-slim-owner-renderer',
                   'ytm-video-owner-renderer',
+                  'video-owner-view-model',
+                  'yt-video-owner-view-model',
+                  'ytm-channel-thumbnail-with-link-renderer',
+                  'yt-avatar-shape',
+                  'yt-decorated-avatar-view-model',
+                  'yt-avatar-stack-view-model',
                   'ytm-slim-video-action-bar-renderer',
                   'ytm-slim-video-scrollable-action-bar-renderer',
+                  'slim-video-action-bar-renderer',
+                  'video-action-bar-view-model',
                   'segmented-like-dislike-button-view-model',
                   'like-button-view-model',
                   'dislike-button-view-model',
-                  'ytm-like-button-renderer'
+                  'ytm-like-button-renderer',
+                  '.branding-img-container',
+                  '.iv-branding',
+                  '.ytp-watermark',
+                  '.ytp-title-channel',
+                  '.ytp-youtube-button'
                 ].join(',');
                 var nodes = document.querySelectorAll(sel);
-                for (var i = 0; i < nodes.length; i++) {
-                  nodes[i].style.setProperty('display', 'none', 'important');
+                for (var i = 0; i < nodes.length; i++) hideEl(nodes[i]);
+
+                // Allowlist walk below the player: keep ONLY the path to the title heading
+                var below = document.querySelector('.watch-below-the-player, ytm-single-column-watch-next-results-renderer');
+                if (below) {
+                  var titleEl = below.querySelector(
+                    'h2.slim-video-information-title, .slim-video-metadata-header h2, ytm-slim-video-information-renderer h2, h2[class*="title"], h1'
+                  );
+                  if (titleEl) {
+                    var cur = titleEl;
+                    while (cur && cur !== below && cur.parentElement) {
+                      var parent = cur.parentElement;
+                      var kids = parent.children;
+                      for (var k = 0; k < kids.length; k++) {
+                        if (kids[k] !== cur) hideEl(kids[k]);
+                      }
+                      cur = parent;
+                    }
+                  }
                 }
               } catch (_) {}
             }
@@ -247,6 +403,15 @@ object LockedPlayerScriptBuilder {
               return true;
             }
 
+            function enforceAbLoop(v, isAd) {
+              if (isAd || !v) return;
+              if (state.abStart >= 0 && state.abEnd > state.abStart && isFinite(v.currentTime)) {
+                if (v.currentTime >= state.abEnd || v.currentTime < state.abStart - 0.5) {
+                  try { v.currentTime = state.abStart; } catch (_) {}
+                }
+              }
+            }
+
             function enforce() {
               if (!checkLock()) return;
               sweepClutterDom();
@@ -262,12 +427,16 @@ object LockedPlayerScriptBuilder {
                     if ('preservesPitch' in v) v.preservesPitch = true;
                     if ('webkitPreservesPitch' in v) v.webkitPreservesPitch = true;
                   } catch (_) {}
+                  enforceAbLoop(v, isAd);
                   if (!v.__osBound) {
                     v.__osBound = true;
                     var evts = ['play', 'playing', 'loadedmetadata', 'loadeddata', 'canplay', 'ratechange'];
                     for (var k = 0; k < evts.length; k++) {
                       v.addEventListener(evts[k], function() { enforce(); }, { passive: true });
                     }
+                    v.addEventListener('timeupdate', function() {
+                      enforceAbLoop(this, detectAd());
+                    }, { passive: true });
                     v.addEventListener('ended', function() {
                       if (!detectAd()) { try { this.pause(); } catch (_) {} }
                     }, { passive: true });
@@ -276,6 +445,8 @@ object LockedPlayerScriptBuilder {
               } finally {
                 state.internalSetting = false;
               }
+
+              maybeClickAdSkip(isAd);
 
               try {
                 var autoBtns = document.querySelectorAll(
@@ -329,6 +500,33 @@ object LockedPlayerScriptBuilder {
                   v.currentTime = next;
                 }
               },
+              seekTo: function(targetSec) {
+                var t = Number(targetSec || 0);
+                if (t < 0) return;
+                var attempts = 0;
+                function trySeek() {
+                  attempts++;
+                  var v = document.querySelector('video');
+                  if (v && v.readyState >= 1 && !detectAd()) {
+                    try { v.currentTime = t; } catch (_) {}
+                    return;
+                  }
+                  if (attempts < 32) setTimeout(trySeek, 250);
+                }
+                trySeek();
+              },
+              setAbLoop: function(startSec, endSec) {
+                state.abStart = Number(startSec);
+                state.abEnd = Number(endSec);
+                var v = document.querySelector('video');
+                if (v && state.abStart >= 0 && state.abEnd > state.abStart) {
+                  enforceAbLoop(v, detectAd());
+                }
+              },
+              clearAbLoop: function() {
+                state.abStart = -1;
+                state.abEnd = -1;
+              },
               pauseAll: function() {
                 var vids = document.querySelectorAll('video, audio');
                 for (var i = 0; i < vids.length; i++) { try { vids[i].pause(); } catch (_) {} }
@@ -341,11 +539,17 @@ object LockedPlayerScriptBuilder {
         """.trimIndent()
     }
 
-    fun buildUpdateRateScript(allowedVideoId: String, rate: Float, applyToAds: Boolean): String {
+    fun buildUpdateRateScript(
+        allowedVideoId: String,
+        rate: Float,
+        applyToAds: Boolean,
+        autoClickAdSkip: Boolean = true
+    ): String {
         val cfg = JSONObject().apply {
             put("allowedVideoId", allowedVideoId)
             put("playbackRate", rate.coerceIn(0.25f, 16.0f).toDouble())
             put("applyToAds", applyToAds)
+            put("autoClickAdSkip", autoClickAdSkip)
         }.toString()
         val cssJson = JSONObject.quote(buildLockdownCss())
         return "if (window.__ONLYSUB__) { window.__ONLYSUB__.updateConfig($cfg, $cssJson); }"
@@ -353,6 +557,15 @@ object LockedPlayerScriptBuilder {
 
     fun buildSeekByScript(deltaSec: Int): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.seekBy($deltaSec); }"
+
+    fun buildSeekToScript(seconds: Int): String =
+        "if (window.__ONLYSUB__) { window.__ONLYSUB__.seekTo($seconds); }"
+
+    fun buildSetAbLoopScript(startSec: Int, endSec: Int): String =
+        "if (window.__ONLYSUB__) { window.__ONLYSUB__.setAbLoop($startSec, $endSec); }"
+
+    fun buildClearAbLoopScript(): String =
+        "if (window.__ONLYSUB__) { window.__ONLYSUB__.clearAbLoop(); }"
 
     fun buildPauseAllScript(): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.pauseAll(); }"

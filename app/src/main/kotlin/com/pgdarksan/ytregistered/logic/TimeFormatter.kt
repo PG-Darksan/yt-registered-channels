@@ -10,6 +10,8 @@ object TimeFormatter {
     const val MAX_RATE = 16.0f
     const val SLIDER_MAX = 95
 
+    private val TIMESTAMP_REGEX = Regex("""(?:\[(\d{1,2}:\d{2}(?::\d{2})?)]|\b(\d{1,2}:\d{2}(?::\d{2})?)\b)""")
+
     fun clampRate(rate: Float): Float {
         if (rate.isNaN() || rate.isInfinite()) return 1.0f
         return (rate.coerceIn(MIN_RATE, MAX_RATE) * 100f).roundToInt() / 100f
@@ -39,7 +41,32 @@ object TimeFormatter {
 
     fun formatDurationShort(totalSeconds: Int): String {
         val safe = totalSeconds.coerceAtLeast(0)
-        return String.format(Locale.US, "%02d:%02d", safe / 60, safe % 60)
+        val hours = safe / 3600
+        val mins = (safe % 3600) / 60
+        val secs = safe % 60
+        return if (hours > 0) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+
+    /**
+     * Extracts the first timestamp (e.g. "[12:34]" or "1:05:22") from plain memo text in seconds.
+     */
+    fun extractFirstTimestampSeconds(text: String): Int? {
+        val match = TIMESTAMP_REGEX.find(text) ?: return null
+        val token = match.groupValues[1].ifBlank { match.groupValues[2] }
+        val parts = token.split(':')
+        if (parts.size !in 2..3) return null
+        var total = 0
+        for ((idx, part) in parts.withIndex()) {
+            val v = part.toIntOrNull() ?: return null
+            if (v < 0) return null
+            if (idx > 0 && v >= 60) return null
+            total = total * 60 + v
+        }
+        return total
     }
 
     fun formatRate(rate: Float): String {

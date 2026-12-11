@@ -1,6 +1,7 @@
 package com.pgdarksan.ytregistered.data
 
 import org.json.JSONArray
+import org.json.JSONObject
 
 class VideoCacheRepository(private val store: KeyValueStore) {
 
@@ -107,10 +108,84 @@ class VideoCacheRepository(private val store: KeyValueStore) {
         store.putString(KEY_WATCHED, list.take(1000).joinToString(","))
     }
 
+    fun unmarkWatched(videoId: String) {
+        if (videoId.isBlank()) return
+        val list = getWatchedVideoIds().filterNot { it == videoId }
+        store.putString(KEY_WATCHED, list.joinToString(","))
+    }
+
+    fun toggleWatched(videoId: String): Boolean {
+        if (videoId.isBlank()) return false
+        return if (videoId in getWatchedVideoIds()) {
+            unmarkWatched(videoId)
+            false
+        } else {
+            markWatched(videoId)
+            true
+        }
+    }
+
+    fun saveVideoProgress(videoId: String, positionSec: Int, durationSec: Int) {
+        if (videoId.isBlank()) return
+        val map = loadProgressJson()
+        val finished = durationSec > 20 && (positionSec >= durationSec - 10 || positionSec.toFloat() / durationSec >= 0.96f)
+        if (positionSec < 5 || finished) {
+            if (map.has(videoId)) {
+                map.remove(videoId)
+                store.putString(KEY_PROGRESS, map.toString())
+            }
+            return
+        }
+        val entry = JSONObject().apply {
+            put("p", positionSec)
+            put("d", durationSec.coerceAtLeast(0))
+        }
+        map.put(videoId, entry)
+        while (map.length() > 200) {
+            val first = map.keys().next()
+            map.remove(first)
+        }
+        store.putString(KEY_PROGRESS, map.toString())
+    }
+
+    fun getVideoProgress(videoId: String): VideoProgress? {
+        if (videoId.isBlank()) return null
+        val entry = loadProgressJson().optJSONObject(videoId) ?: return null
+        val pos = entry.optInt("p", 0)
+        if (pos < 5) return null
+        return VideoProgress(positionSec = pos, durationSec = entry.optInt("d", 0))
+    }
+
+    fun getAllVideoProgress(): Map<String, VideoProgress> {
+        val obj = loadProgressJson()
+        val out = HashMap<String, VideoProgress>(obj.length())
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val entry = obj.optJSONObject(k) ?: continue
+            val pos = entry.optInt("p", 0)
+            if (pos >= 5) {
+                out[k] = VideoProgress(positionSec = pos, durationSec = entry.optInt("d", 0))
+            }
+        }
+        return out
+    }
+
+    private fun loadProgressJson(): JSONObject {
+        val raw = store.getString(KEY_PROGRESS, "")
+        if (raw.isBlank()) return JSONObject()
+        return try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+    }
+
     companion object {
         private const val KEY_CACHE = "onlysub_video_cache_v1"
         private const val KEY_WATCHED = "onlysub_watched_ids_v1"
         private const val KEY_DISMISSED = "onlysub_dismissed_ids_v1"
         private const val KEY_MANUAL_ORDER = "onlysub_manual_order_v1"
+        private const val KEY_PROGRESS = "onlysub_video_progress_v1"
     }
 }

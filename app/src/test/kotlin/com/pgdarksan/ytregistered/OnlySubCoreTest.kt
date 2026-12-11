@@ -223,4 +223,37 @@ class OnlySubCoreTest {
         cache.saveManualOrderIds(manual)
         assertEquals(manual, cache.getManualOrderIds())
     }
+
+    @Test
+    fun studyFocusFeaturesWork() {
+        assertEquals("12:34", TimeFormatter.formatDurationShort(754))
+        assertEquals("1:05:22", TimeFormatter.formatDurationShort(3922))
+        assertEquals(754, TimeFormatter.extractFirstTimestampSeconds("[12:34] 重要ポイント"))
+        assertEquals(3922, TimeFormatter.extractFirstTimestampSeconds("解説 1:05:22 から"))
+        assertNull(TimeFormatter.extractFirstTimestampSeconds("時刻なしメモ"))
+
+        val store = MemStore()
+        val cache = VideoCacheRepository(store)
+        cache.saveVideoProgress("vid1", 120, 600)
+        val prog = cache.getVideoProgress("vid1")
+        assertEquals(120, prog?.positionSec)
+        assertEquals(20, prog?.progressPercent())
+
+        // Near-end progress automatically clears resume point
+        cache.saveVideoProgress("vid1", 595, 600)
+        assertNull(cache.getVideoProgress("vid1"))
+
+        assertTrue(cache.toggleWatched("vid1"))
+        assertTrue("vid1" in cache.getWatchedVideoIds())
+        assertFalse(cache.toggleWatched("vid1"))
+        assertFalse("vid1" in cache.getWatchedVideoIds())
+
+        val js = LockedPlayerScriptBuilder.buildBootstrapScript("dQw4w9WgXcQ", 2.0f, true, autoClickAdSkip = true)
+        assertTrue(js.contains("video-owner-view-model"))
+        assertTrue(js.contains("yt-avatar-shape"))
+        assertTrue(js.contains("branding-img-container"))
+        assertTrue(js.contains("setAbLoop"))
+        assertTrue(js.contains("autoClickAdSkip"))
+        assertTrue(js.contains("watch-below-the-player"))
+    }
 }
