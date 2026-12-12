@@ -5,10 +5,6 @@
         android:icon="@drawable/ic_nav_feed"
         android:title="@string/tab_feed" />
     <item
-        android:id="@+id/nav_channels"
-        android:icon="@drawable/ic_nav_channels"
-        android:title="@string/tab_channels" />
-    <item
         android:id="@+id/nav_memos"
         android:icon="@drawable/ic_nav_memos"
         android:title="@string/tab_memos" />

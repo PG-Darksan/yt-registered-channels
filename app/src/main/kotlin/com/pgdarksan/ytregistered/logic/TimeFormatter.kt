@@ -7,8 +7,8 @@ import kotlin.math.roundToInt
 
 object TimeFormatter {
     const val MIN_RATE = 0.25f
-    const val MAX_RATE = 16.0f
-    const val SLIDER_MAX = 95
+    const val MAX_RATE = 5.0f
+    const val SLIDER_MAX = 65
 
     private val TIMESTAMP_REGEX = Regex("""(?:\[(\d{1,2}:\d{2}(?::\d{2})?)]|\b(\d{1,2}:\d{2}(?::\d{2})?)\b)""")
 
@@ -21,9 +21,7 @@ object TimeFormatter {
         val p = progress.coerceIn(0, SLIDER_MAX)
         val raw = when {
             p <= 35 -> 0.25f + p * 0.05f
-            p <= 55 -> 2.00f + (p - 35) * 0.10f
-            p <= 75 -> 4.00f + (p - 55) * 0.20f
-            else -> 8.00f + (p - 75) * 0.40f
+            else -> 2.00f + (p - 35) * 0.10f
         }
         return clampRate(raw)
     }
@@ -32,9 +30,7 @@ object TimeFormatter {
         val r = clampRate(rate)
         val p = when {
             r <= 2.00f -> ((r - 0.25f) / 0.05f).roundToInt()
-            r <= 4.00f -> 35 + ((r - 2.00f) / 0.10f).roundToInt()
-            r <= 8.00f -> 55 + ((r - 4.00f) / 0.20f).roundToInt()
-            else -> 75 + ((r - 8.00f) / 0.40f).roundToInt()
+            else -> 35 + ((r - 2.00f) / 0.10f).roundToInt()
         }
         return p.coerceIn(0, SLIDER_MAX)
     }

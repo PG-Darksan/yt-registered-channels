@@ -3,6 +3,7 @@ package com.pgdarksan.ytregistered.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.pgdarksan.ytregistered.logic.FeedSortOrder
+import com.pgdarksan.ytregistered.logic.TimeFormatter
 
 class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
     override fun getString(key: String, default: String): String = prefs.getString(key, default) ?: default
@@ -30,7 +31,8 @@ class AppPrefs(context: Context) {
         grayscaleThumbnails = store.getBoolean("os_grayscale_thumbs", true),
         hideThumbnailsCompletely = store.getBoolean("os_hide_thumbs", false),
         grayscalePlayerScreen = store.getBoolean("os_grayscale_player", false),
-        defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f).coerceIn(0.25f, 16.0f),
+        defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f)
+            .coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE),
         applyRateToAds = store.getBoolean("os_apply_rate_ads", true),
         autoClickAdSkip = store.getBoolean("os_auto_skip_ad", true)
     )
@@ -41,7 +43,7 @@ class AppPrefs(context: Context) {
             .putBoolean("os_grayscale_thumbs", s.grayscaleThumbnails)
             .putBoolean("os_hide_thumbs", s.hideThumbnailsCompletely)
             .putBoolean("os_grayscale_player", s.grayscalePlayerScreen)
-            .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(0.25f, 16.0f))
+            .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE))
             .putBoolean("os_apply_rate_ads", s.applyRateToAds)
             .putBoolean("os_auto_skip_ad", s.autoClickAdSkip)
             .apply()

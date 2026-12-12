@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
@@ -96,7 +97,7 @@ class LockedPlayerActivity : AppCompatActivity() {
 
         prefs = AppPrefs(this)
         settings = prefs.loadAntiDopamineSettings()
-        playbackRate = settings.defaultPlaybackRate
+        playbackRate = TimeFormatter.clampRate(settings.defaultPlaybackRate)
 
         videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
         channelId = intent.getStringExtra(EXTRA_CHANNEL_ID).orEmpty()
@@ -164,6 +165,11 @@ class LockedPlayerActivity : AppCompatActivity() {
         val contentTop = if (isHeaderCollapsed) lastTopInset else 0
         val contentBottom = if (isFooterCollapsed) lastBottomInset else 0
         b.playerContentFrame.setPadding(lastLeftInset, contentTop, lastRightInset, contentBottom)
+        b.playerWebView.post {
+            if (!isFinishing && !isDestroyed) {
+                b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildRecenterScript(), null)
+            }
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -185,6 +191,7 @@ class LockedPlayerActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
+        b.playerWebView.setBackgroundColor(Color.BLACK)
         val ws = b.playerWebView.settings
         ws.javaScriptEnabled = true
         ws.domStorageEnabled = true

@@ -42,6 +42,7 @@ class MemoAdapter(
             holder.b.btnMemoItemJump.visibility = View.GONE
             holder.b.btnMemoItemJump.setOnClickListener(null)
         }
+        holder.b.tvMemoItemBody.setOnClickListener { onEdit(m) }
         holder.b.btnMemoItemCopy.setOnClickListener { onCopy(m) }
         holder.b.btnMemoItemEdit.setOnClickListener { onEdit(m) }
         holder.b.btnMemoItemDelete.setOnClickListener { onDelete(m) }

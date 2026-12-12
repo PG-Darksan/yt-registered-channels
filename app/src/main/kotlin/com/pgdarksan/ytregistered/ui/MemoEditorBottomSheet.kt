@@ -20,6 +20,8 @@ object MemoEditorBottomSheet {
         val dialog = BottomSheetDialog(context)
         val b = SheetMemoEditorBinding.inflate(LayoutInflater.from(context))
         dialog.setContentView(b.root)
+        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        dialog.behavior.skipCollapsed = true
 
         b.etMemoBody.setText(existing?.body.orEmpty())
         b.etMemoBody.setSelection(b.etMemoBody.text?.length ?: 0)

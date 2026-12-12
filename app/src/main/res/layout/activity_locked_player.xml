@@ -64,7 +64,8 @@
         android:id="@+id/playerContentFrame"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:background="#000000">
 
         <WebView
             android:id="@+id/playerWebView"
@@ -184,7 +185,7 @@
                 android:layout_height="34dp"
                 android:layout_marginHorizontal="6dp"
                 android:layout_weight="1"
-                android:max="95"
+                android:max="65"
                 android:progress="25"
                 android:progressTint="@color/accent_primary"
                 android:thumbTint="@color/accent_primary" />
@@ -197,7 +198,7 @@
                 android:includeFontPadding="false"
                 android:minWidth="38dp"
                 android:paddingHorizontal="4dp"
-                android:text="16.0x"
+                android:text="5.0x"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>

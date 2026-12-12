@@ -41,11 +41,13 @@ class OnlySubCoreTest {
 
     @Test
     fun speedSliderMappingRoundtripsKeySpeeds() {
-        listOf(0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 8.0f, 16.0f).forEach { target ->
+        listOf(0.25f, 0.5f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f).forEach { target ->
             val p = TimeFormatter.speedToSliderProgress(target)
             assertEquals(target, TimeFormatter.sliderProgressToSpeed(p), 0.001f)
         }
-        assertEquals("16.0x", TimeFormatter.formatRate(TimeFormatter.MAX_RATE))
+        assertEquals(5.0f, TimeFormatter.clampRate(16.0f), 0.001f)
+        assertEquals(TimeFormatter.SLIDER_MAX, TimeFormatter.speedToSliderProgress(16.0f))
+        assertEquals("5.0x", TimeFormatter.formatRate(TimeFormatter.MAX_RATE))
         assertEquals("0.25x", TimeFormatter.formatRate(TimeFormatter.MIN_RATE))
     }
 
@@ -248,7 +250,7 @@ class OnlySubCoreTest {
         assertFalse(cache.toggleWatched("vid1"))
         assertFalse("vid1" in cache.getWatchedVideoIds())
 
-        val js = LockedPlayerScriptBuilder.buildBootstrapScript("dQw4w9WgXcQ", 2.0f, true, autoClickAdSkip = true)
+        val js = LockedPlayerScriptBuilder.buildBootstrapScript("dQw4w9WgXcQ", 16.0f, true, autoClickAdSkip = true)
         assertTrue(js.contains("video-owner-view-model"))
         assertTrue(js.contains("yt-avatar-shape"))
         assertTrue(js.contains("branding-img-container"))
@@ -257,6 +259,12 @@ class OnlySubCoreTest {
         assertTrue(js.contains("watch-below-the-player"))
         assertTrue(js.contains("ytm-slim-video-information-renderer"))
         assertTrue(js.contains("findPlayerRoot"))
+        assertTrue(js.contains("centerPlayer"))
+        assertTrue(js.contains("translateY(-50%)"))
+        assertTrue(js.contains("\"playbackRate\":5"))
+        assertTrue(js.contains("if (r > 5.0) r = 5.0;"))
+        assertTrue(LockedPlayerScriptBuilder.buildRecenterScript().contains("recenter"))
+        assertTrue(LockedPlayerScriptBuilder.buildUpdateRateScript("dQw4w9WgXcQ", 12.0f, true).contains("\"playbackRate\":5"))
     }
 
     @Test

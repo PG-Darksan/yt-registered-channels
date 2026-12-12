@@ -28,10 +28,33 @@ object LockedPlayerScriptBuilder {
               min-height: 0 !important;
             }
 
-            /* Snap video player flush to top with no empty topbar gap */
+            /* Center video player cleanly inside viewport (no top-stuck gap) */
             #player-container-id,
             .player-container,
-            .player-container.sticky-player,
+            .player-container.sticky-player {
+              position: fixed !important;
+              left: 0 !important;
+              right: 0 !important;
+              bottom: auto !important;
+              width: 100% !important;
+              margin: 0 !important;
+              padding-top: 0 !important;
+              background: #000000 !important;
+            }
+
+            #player-container-id:not([data-os-centered]):not([data-os-fullscreen]),
+            .player-container:not([data-os-centered]):not([data-os-fullscreen]),
+            .player-container.sticky-player:not([data-os-centered]):not([data-os-fullscreen]) {
+              top: 50% !important;
+              transform: translateY(-50%) !important;
+            }
+
+            #player-container-id .player-container {
+              position: relative !important;
+              top: 0 !important;
+              transform: none !important;
+            }
+
             .player-size {
               top: 0 !important;
               margin-top: 0 !important;
@@ -162,7 +185,7 @@ object LockedPlayerScriptBuilder {
     ): String {
         val cfg = JSONObject().apply {
             put("allowedVideoId", allowedVideoId)
-            put("playbackRate", playbackRate.coerceIn(0.25f, 16.0f).toDouble())
+            put("playbackRate", playbackRate.coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE).toDouble())
             put("applyToAds", applyToAds)
             put("autoClickAdSkip", autoClickAdSkip)
         }.toString()
@@ -239,7 +262,7 @@ object LockedPlayerScriptBuilder {
             function desiredRate(isAd) {
               var r = isAd ? (state.cfg.applyToAds ? Number(state.cfg.playbackRate) : 1.0) : Number(state.cfg.playbackRate);
               if (!isFinite(r) || r < 0.25) r = 1.0;
-              if (r > 16.0) r = 16.0;
+              if (r > 5.0) r = 5.0;
               return r;
             }
 
@@ -319,6 +342,47 @@ object LockedPlayerScriptBuilder {
               return false;
             }
 
+            function centerPlayer(playerRoot) {
+              if (!playerRoot || !playerRoot.style) return;
+              var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement ||
+                (playerRoot.classList && playerRoot.classList.contains('ytp-fullscreen')) ||
+                document.querySelector('.ytp-fullscreen'));
+              if (isFs) {
+                playerRoot.setAttribute('data-os-fullscreen', '1');
+                playerRoot.removeAttribute('data-os-centered');
+                if (playerRoot.style.top !== '0px') playerRoot.style.setProperty('top', '0px', 'important');
+                if (playerRoot.style.transform !== 'none') playerRoot.style.setProperty('transform', 'none', 'important');
+                return;
+              }
+              if (playerRoot.hasAttribute('data-os-fullscreen')) {
+                playerRoot.removeAttribute('data-os-fullscreen');
+              }
+              var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+              if (vh <= 0) return;
+              var rect = playerRoot.getBoundingClientRect ? playerRoot.getBoundingClientRect() : null;
+              var h = rect ? rect.height : 0;
+              if (!h || h < 50 || h >= vh - 2) {
+                var inner = playerRoot.querySelector ? playerRoot.querySelector('#player, .player-size, #movie_player, .html5-video-player, video') : null;
+                if (inner && inner.getBoundingClientRect) {
+                  var ih = inner.getBoundingClientRect().height;
+                  if (ih >= 50 && ih < vh - 2) {
+                    h = ih;
+                  }
+                }
+              }
+              if (!h || h < 50) return;
+              var topPx = Math.max(0, Math.floor((vh - h) / 2));
+              var targetTop = topPx + 'px';
+              playerRoot.setAttribute('data-os-centered', '1');
+              if (playerRoot.style.position !== 'fixed') playerRoot.style.setProperty('position', 'fixed', 'important');
+              if (playerRoot.style.left !== '0px') playerRoot.style.setProperty('left', '0px', 'important');
+              if (playerRoot.style.right !== '0px') playerRoot.style.setProperty('right', '0px', 'important');
+              if (playerRoot.style.bottom !== 'auto') playerRoot.style.setProperty('bottom', 'auto', 'important');
+              if (playerRoot.style.marginTop !== '0px') playerRoot.style.setProperty('margin-top', '0px', 'important');
+              if (playerRoot.style.top !== targetTop) playerRoot.style.setProperty('top', targetTop, 'important');
+              if (playerRoot.style.transform !== 'none') playerRoot.style.setProperty('transform', 'none', 'important');
+            }
+
             /**
              * Strict video-only allowlist: walks up from the video player root to document.body
              * and hides EVERY sibling outside the video player (title, views, likes, channel logo/handle,
@@ -328,8 +392,7 @@ object LockedPlayerScriptBuilder {
               try {
                 var playerRoot = findPlayerRoot();
                 if (playerRoot) {
-                  playerRoot.style.setProperty('top', '0px', 'important');
-                  playerRoot.style.setProperty('margin-top', '0px', 'important');
+                  centerPlayer(playerRoot);
                   var cur = playerRoot;
                   while (cur && cur !== document.body && cur.parentElement) {
                     var parent = cur.parentElement;
@@ -457,6 +520,10 @@ object LockedPlayerScriptBuilder {
             wrapHistory('pushState');
             wrapHistory('replaceState');
             window.addEventListener('popstate', function() { setTimeout(enforce, 30); });
+            window.addEventListener('resize', function() { enforce(); });
+            window.addEventListener('orientationchange', function() { setTimeout(enforce, 120); });
+            document.addEventListener('fullscreenchange', function() { setTimeout(enforce, 60); });
+            document.addEventListener('webkitfullscreenchange', function() { setTimeout(enforce, 60); });
 
             var mo = new MutationObserver(function() { enforce(); });
             mo.observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -467,6 +534,10 @@ object LockedPlayerScriptBuilder {
                 state.cfg = newCfg;
                 if (typeof newCss === 'string') injectStyle(newCss);
                 enforce();
+              },
+              recenter: function() {
+                var root = findPlayerRoot();
+                if (root) centerPlayer(root);
               },
               seekBy: function(delta) {
                 var v = document.querySelector('video');
@@ -523,13 +594,16 @@ object LockedPlayerScriptBuilder {
     ): String {
         val cfg = JSONObject().apply {
             put("allowedVideoId", allowedVideoId)
-            put("playbackRate", rate.coerceIn(0.25f, 16.0f).toDouble())
+            put("playbackRate", rate.coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE).toDouble())
             put("applyToAds", applyToAds)
             put("autoClickAdSkip", autoClickAdSkip)
         }.toString()
         val cssJson = JSONObject.quote(buildLockdownCss())
         return "if (window.__ONLYSUB__) { window.__ONLYSUB__.updateConfig($cfg, $cssJson); }"
     }
+
+    fun buildRecenterScript(): String =
+        "if (window.__ONLYSUB__ && window.__ONLYSUB__.recenter) { window.__ONLYSUB__.recenter(); }"
 
     fun buildSeekByScript(deltaSec: Int): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.seekBy($deltaSec); }"

@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -17,6 +19,7 @@ import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,16 +27,21 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.snackbar.Snackbar
 import com.pgdarksan.ytregistered.data.AntiDopamineSettings
 import com.pgdarksan.ytregistered.data.AppPrefs
 import com.pgdarksan.ytregistered.data.FeedVideo
+import com.pgdarksan.ytregistered.data.MemoItem
 import com.pgdarksan.ytregistered.data.Mp4Quality
 import com.pgdarksan.ytregistered.data.RegisteredChannel
 import com.pgdarksan.ytregistered.databinding.ActivityMainBinding
 import com.pgdarksan.ytregistered.databinding.DialogAddChannelBinding
 import com.pgdarksan.ytregistered.databinding.DialogDurationFilterBinding
+import com.pgdarksan.ytregistered.databinding.SheetChannelManagerBinding
 import com.pgdarksan.ytregistered.logic.DurationFilter
 import com.pgdarksan.ytregistered.logic.FeedOrganizer
 import com.pgdarksan.ytregistered.logic.FeedSortOrder
@@ -61,7 +69,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var feedAdapter: FeedAdapter
     private lateinit var feedTouchHelper: ItemTouchHelper
-    private lateinit var channelAdapter: ChannelAdapter
     private lateinit var memoAdapter: MemoAdapter
 
     private var allCachedVideos: List<FeedVideo> = emptyList()
@@ -72,6 +79,11 @@ class MainActivity : AppCompatActivity() {
     private var currentSortOrder: FeedSortOrder = FeedSortOrder.NEWEST_FIRST
     private var manualOrderIds: MutableList<String> = mutableListOf()
     private var memoSearchQuery: String = ""
+
+    private var currentTabId: Int = R.id.nav_feed
+    private var isImeVisible: Boolean = false
+    private var isMemoWriteMode: Boolean = true
+    private var editingMemoItem: MemoItem? = null
 
     private var isHeaderCollapsed = false
     private var isFooterCollapsed = false
@@ -98,7 +110,6 @@ class MainActivity : AppCompatActivity() {
         manualOrderIds = prefs.videoCacheRepository.getManualOrderIds().toMutableList()
 
         setupFeedTab()
-        setupChannelsTab()
         setupMemosTab()
         setupGuardTab()
         setupBottomNav()
@@ -118,6 +129,7 @@ class MainActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            isImeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             lastLeftInset = bars.left
             lastTopInset = bars.top
             lastRightInset = bars.right
@@ -138,10 +150,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyBarVisibilityAndInsets() {
-        b.headerBar.visibility = if (isHeaderCollapsed) View.GONE else View.VISIBLE
-        b.btnExpandHeader.visibility = if (isHeaderCollapsed) View.VISIBLE else View.GONE
-        b.bottomNavContainer.visibility = if (isFooterCollapsed) View.GONE else View.VISIBLE
-        b.btnExpandFooter.visibility = if (isFooterCollapsed) View.VISIBLE else View.GONE
+        val isMemosTab = currentTabId == R.id.nav_memos
+        val isFeedTab = currentTabId == R.id.nav_feed
+        val hideHeaderForTab = isMemosTab
+        val hideFooterForMemoIme = isMemosTab && isImeVisible
+
+        b.quickUrlRow.visibility = if (isFeedTab) View.VISIBLE else View.GONE
+        b.headerBar.visibility = if (hideHeaderForTab || isHeaderCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandHeader.visibility = if (!hideHeaderForTab && isHeaderCollapsed) View.VISIBLE else View.GONE
+        b.bottomNavContainer.visibility = if (hideFooterForMemoIme || isFooterCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandFooter.visibility = if (!hideFooterForMemoIme && isFooterCollapsed) View.VISIBLE else View.GONE
 
         b.headerBar.setPadding(
             dp(12) + lastLeftInset,
@@ -152,7 +170,7 @@ class MainActivity : AppCompatActivity() {
 
         val fetchVisible = b.channelFetchBanner.visibility == View.VISIBLE
         val dlVisible = b.downloadProgressBanner.visibility == View.VISIBLE
-        var remainingTop = if (isHeaderCollapsed) lastTopInset else 0
+        var remainingTop = if (hideHeaderForTab || isHeaderCollapsed) lastTopInset else 0
 
         if (fetchVisible) {
             b.channelFetchBanner.setPadding(
@@ -178,7 +196,7 @@ class MainActivity : AppCompatActivity() {
             b.downloadProgressBanner.setPadding(dp(12) + lastLeftInset, dp(6), dp(12) + lastRightInset, dp(6))
         }
 
-        val contentBottom = if (isFooterCollapsed) lastBottomInset else 0
+        val contentBottom = if (hideFooterForMemoIme || isFooterCollapsed) lastBottomInset else 0
         b.tabContentContainer.setPadding(lastLeftInset, remainingTop, lastRightInset, contentBottom)
     }
 
@@ -194,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         settings = prefs.loadAntiDopamineSettings()
         syncGuardSettingsUi()
         updateTodoFrequencySettingUi()
+        updateChannelManagerButtonUi()
         updateDismissedRestoreButton()
         renderFeedList()
         renderMemosTab()
@@ -392,16 +411,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupBottomNav() {
         b.bottomNav.setOnItemSelectedListener { item ->
+            if (currentTabId != item.itemId) {
+                currentFocus?.let { hideKeyboard(it) }
+            }
+            currentTabId = item.itemId
             b.pageFeed.visibility = if (item.itemId == R.id.nav_feed) View.VISIBLE else View.GONE
-            b.pageChannels.visibility = if (item.itemId == R.id.nav_channels) View.VISIBLE else View.GONE
             b.pageMemos.visibility = if (item.itemId == R.id.nav_memos) View.VISIBLE else View.GONE
             b.pageGuard.visibility = if (item.itemId == R.id.nav_guard) View.VISIBLE else View.GONE
+            applyBarVisibilityAndInsets()
             when (item.itemId) {
                 R.id.nav_feed -> renderFeedList()
-                R.id.nav_channels -> renderChannelsTab()
-                R.id.nav_memos -> renderMemosTab()
+                R.id.nav_memos -> {
+                    renderMemosTab()
+                    syncMemoTabModeUi()
+                }
                 R.id.nav_guard -> {
                     updateTodoFrequencySettingUi()
+                    updateChannelManagerButtonUi()
                     updateDismissedRestoreButton()
                 }
             }
@@ -685,15 +711,34 @@ class MainActivity : AppCompatActivity() {
         snackbar.show()
     }
 
-    private fun setupChannelsTab() {
-        channelAdapter = ChannelAdapter(
+    private fun showChannelManagerSheet() {
+        val dialog = BottomSheetDialog(this)
+        val sb = SheetChannelManagerBinding.inflate(LayoutInflater.from(this))
+        dialog.setContentView(sb.root)
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        dialog.behavior.skipCollapsed = true
+
+        lateinit var adapter: ChannelAdapter
+
+        fun refreshSheet() {
+            val list = prefs.channelRepository.loadAll()
+            sb.tvSheetChannelTitle.text = "登録チャンネル (${list.size})"
+            sb.tvSheetChannelEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            sb.rvSheetChannels.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            adapter.submit(list)
+            updateChannelManagerButtonUi()
+        }
+
+        adapter = ChannelAdapter(
             onFetchAllVideos = { ch ->
+                dialog.dismiss()
                 startFetchAllVideosForChannel(ch, emptyList())
                 b.bottomNav.selectedItemId = R.id.nav_feed
             },
             onToggleEnabled = { ch, enabled ->
                 prefs.channelRepository.setEnabled(ch.channelId, enabled)
                 reloadAllLocalData()
+                refreshSheet()
                 if (enabled) refreshFeedFromNetwork(silentIfCached = true)
             },
             onDelete = { ch ->
@@ -703,16 +748,30 @@ class MainActivity : AppCompatActivity() {
                         prefs.channelRepository.delete(ch.channelId)
                         if (selectedChannelIdFilter == ch.channelId) selectedChannelIdFilter = null
                         reloadAllLocalData()
+                        refreshSheet()
                     }
                     .setNegativeButton("キャンセル", null)
                     .show()
             }
         )
-        b.rvChannels.layoutManager = LinearLayoutManager(this)
-        b.rvChannels.adapter = channelAdapter
+        sb.rvSheetChannels.layoutManager = LinearLayoutManager(this)
+        sb.rvSheetChannels.adapter = adapter
 
-        b.btnAddChannel.setOnClickListener { showAddChannelDialog() }
-        b.btnBackupChannels.setOnClickListener { showChannelJsonBackupDialog() }
+        sb.btnSheetAddChannel.setOnClickListener {
+            dialog.dismiss()
+            showAddChannelDialog()
+        }
+        sb.btnSheetBackupChannels.setOnClickListener {
+            showChannelJsonBackupDialog { refreshSheet() }
+        }
+
+        refreshSheet()
+        dialog.show()
+    }
+
+    private fun updateChannelManagerButtonUi() {
+        val count = prefs.channelRepository.loadAll().size
+        b.btnManageChannelsSetting.text = "登録チャンネル管理 (${count}件)"
     }
 
     private fun setupMemosTab() {
@@ -723,18 +782,64 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "コピーしました", Toast.LENGTH_SHORT).show()
             },
             onEdit = { memo ->
-                MemoEditorBottomSheet.show(this, existing = memo) { updated ->
-                    prefs.memoRepository.upsert(updated)
-                    renderMemosTab()
-                }
+                openMemoInInlineEditor(memo)
             },
             onDelete = { memo ->
                 prefs.memoRepository.delete(memo.id)
+                if (editingMemoItem?.id == memo.id) {
+                    resetInlineMemoEditor()
+                }
                 renderMemosTab()
             }
         )
         b.rvMemosTab.layoutManager = LinearLayoutManager(this)
         b.rvMemosTab.adapter = memoAdapter
+
+        b.btnMemoModeWrite.setOnClickListener {
+            isMemoWriteMode = true
+            syncMemoTabModeUi()
+        }
+        b.btnMemoModeList.setOnClickListener {
+            hideKeyboard(b.etInlineMemoBody)
+            isMemoWriteMode = false
+            syncMemoTabModeUi()
+            renderMemosTab()
+        }
+        b.btnNewMemoTab.setOnClickListener {
+            resetInlineMemoEditor()
+            isMemoWriteMode = true
+            syncMemoTabModeUi()
+            b.etInlineMemoBody.requestFocus()
+        }
+
+        b.etInlineMemoBody.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                syncInlineMemoActionsUi()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        b.btnInlineMemoReset.setOnClickListener {
+            resetInlineMemoEditor()
+        }
+
+        b.btnInlineMemoSave.setOnClickListener {
+            val body = b.etInlineMemoBody.text?.toString()?.trim().orEmpty()
+            if (body.isEmpty()) {
+                Toast.makeText(this, "内容が空です", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val isUpdate = editingMemoItem != null
+            val saved = (editingMemoItem ?: MemoItem(body = body)).copy(
+                body = body,
+                updatedAt = System.currentTimeMillis()
+            )
+            prefs.memoRepository.upsert(saved)
+            resetInlineMemoEditor()
+            renderMemosTab()
+            Toast.makeText(this, if (isUpdate) "更新しました" else "保存しました", Toast.LENGTH_SHORT).show()
+        }
 
         b.etMemoSearchTab.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -750,11 +855,58 @@ class MainActivity : AppCompatActivity() {
             hideKeyboard(b.etMemoSearchTab)
         }
 
-        b.btnNewMemoTab.setOnClickListener {
-            MemoEditorBottomSheet.show(this, existing = null) { saved ->
-                prefs.memoRepository.upsert(saved)
-                renderMemosTab()
-            }
+        syncMemoTabModeUi()
+    }
+
+    private fun openMemoInInlineEditor(memo: MemoItem) {
+        editingMemoItem = memo
+        b.etInlineMemoBody.setText(memo.body)
+        b.etInlineMemoBody.setSelection(b.etInlineMemoBody.text?.length ?: 0)
+        isMemoWriteMode = true
+        syncMemoTabModeUi()
+        b.etInlineMemoBody.requestFocus()
+    }
+
+    private fun resetInlineMemoEditor() {
+        editingMemoItem = null
+        b.etInlineMemoBody.text?.clear()
+        syncInlineMemoActionsUi()
+    }
+
+    private fun syncMemoTabModeUi() {
+        styleMemoModeButton(b.btnMemoModeWrite, isMemoWriteMode)
+        styleMemoModeButton(b.btnMemoModeList, !isMemoWriteMode)
+        b.memoWriteContainer.visibility = if (isMemoWriteMode) View.VISIBLE else View.GONE
+        b.memoListContainer.visibility = if (isMemoWriteMode) View.GONE else View.VISIBLE
+        b.btnNewMemoTab.visibility = if (isMemoWriteMode) View.GONE else View.VISIBLE
+        syncInlineMemoActionsUi()
+    }
+
+    private fun syncInlineMemoActionsUi() {
+        if (!isMemoWriteMode) {
+            b.btnInlineMemoReset.visibility = View.GONE
+            b.btnInlineMemoSave.visibility = View.GONE
+            return
+        }
+        val isEditing = editingMemoItem != null
+        val hasText = !b.etInlineMemoBody.text.isNullOrEmpty()
+        b.tvEditingMemoBanner.visibility = if (isEditing) View.VISIBLE else View.GONE
+        b.btnInlineMemoSave.visibility = View.VISIBLE
+        b.btnInlineMemoSave.text = if (isEditing) "更新" else "保存"
+        b.btnInlineMemoReset.visibility = if (isEditing || hasText) View.VISIBLE else View.GONE
+        b.btnInlineMemoReset.text = if (isEditing) "新規" else "クリア"
+    }
+
+    private fun styleMemoModeButton(button: MaterialButton, active: Boolean) {
+        if (active) {
+            button.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_primary))
+            button.setTextColor(ContextCompat.getColor(this, R.color.text_on_accent))
+            button.strokeWidth = 0
+        } else {
+            button.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+            button.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            button.strokeColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.border_subtle))
+            button.strokeWidth = dp(1)
         }
     }
 
@@ -800,6 +952,9 @@ class MainActivity : AppCompatActivity() {
             )
         }
         updateTodoFrequencySettingUi()
+
+        b.btnManageChannelsSetting.setOnClickListener { showChannelManagerSheet() }
+        updateChannelManagerButtonUi()
 
         b.btnRestoreDismissedVideos.setOnClickListener {
             prefs.videoCacheRepository.clearDismissedVideoIds()
@@ -852,7 +1007,7 @@ class MainActivity : AppCompatActivity() {
 
         rebuildChannelFilterChips(channels.filter { it.enabled })
         renderFeedList()
-        renderChannelsTab()
+        updateChannelManagerButtonUi()
         renderMemosTab()
         updateDismissedRestoreButton()
     }
@@ -960,17 +1115,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderChannelsTab() {
-        val list = prefs.channelRepository.loadAll()
-        b.tvChannelCountTitle.text = "チャンネル (${list.size})"
-        b.tvChannelEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-        b.rvChannels.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
-        channelAdapter.submit(list)
-    }
-
     private fun renderMemosTab() {
+        val totalCount = prefs.memoRepository.loadAll().size
         val items = prefs.memoRepository.search(memoSearchQuery)
-        b.tvMemoTabTitle.text = "メモ一覧 (${items.size})"
+        b.btnMemoModeList.text = "一覧 ($totalCount)"
         b.tvMemoEmptyTab.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         b.rvMemosTab.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         memoAdapter.submit(items)
@@ -1150,7 +1298,7 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun showChannelJsonBackupDialog() {
+    private fun showChannelJsonBackupDialog(onImported: (() -> Unit)? = null) {
         val options = arrayOf("JSONコピー", "JSONインポート")
         AlertDialog.Builder(this)
             .setTitle("JSON")
@@ -1168,6 +1316,7 @@ class MainActivity : AppCompatActivity() {
                             try {
                                 val count = prefs.channelRepository.importJson(input.text.toString())
                                 reloadAllLocalData()
+                                onImported?.invoke()
                                 refreshFeedFromNetwork(silentIfCached = false)
                                 Toast.makeText(this, "${count}件取込", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
