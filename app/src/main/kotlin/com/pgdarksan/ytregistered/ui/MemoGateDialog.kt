@@ -2,23 +2,26 @@ package com.pgdarksan.ytregistered.ui
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.pgdarksan.ytregistered.R
-import com.pgdarksan.ytregistered.data.TodoGateFrequency
-import com.pgdarksan.ytregistered.data.TodoRepository
-import com.pgdarksan.ytregistered.databinding.DialogTodoGateBinding
+import com.pgdarksan.ytregistered.data.MemoGateFrequency
+import com.pgdarksan.ytregistered.data.MemoRepository
+import com.pgdarksan.ytregistered.databinding.DialogMemoGateBinding
 
-object TodoGateDialog {
+object MemoGateDialog {
 
     private var activeDialog: Dialog? = null
     private var activeOwnerActivity: Activity? = null
@@ -42,8 +45,10 @@ object TodoGateDialog {
 
     fun show(
         activity: Activity,
-        repo: TodoRepository,
+        repo: MemoRepository,
         isGateMode: Boolean,
+        voiceInputManager: VoiceInputManager? = null,
+        onChanged: (() -> Unit)? = null,
         onFrequencyChanged: (() -> Unit)? = null,
         onDismissed: (() -> Unit)? = null
     ) {
@@ -51,7 +56,7 @@ object TodoGateDialog {
         if (activeDialog?.isShowing == true) return
 
         val dialog = Dialog(activity, R.style.Theme_OnlySub)
-        val b = DialogTodoGateBinding.inflate(LayoutInflater.from(activity))
+        val b = DialogMemoGateBinding.inflate(LayoutInflater.from(activity))
         dialog.setContentView(b.root)
         dialog.window?.apply {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -61,7 +66,7 @@ object TodoGateDialog {
         dialog.setCanceledOnTouchOutside(false)
 
         val dp = { v: Int -> (v * activity.resources.displayMetrics.density).toInt() }
-        ViewCompat.setOnApplyWindowInsetsListener(b.todoGateRoot) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(b.memoGateRoot) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
@@ -71,58 +76,59 @@ object TodoGateDialog {
             insets
         }
 
-        b.tvTodoGateTitle.text = if (isGateMode) "まず ToDo を確認" else "ToDo リスト"
-        b.tvTodoGateSub.text = if (isGateMode) {
-            "動画を見る前にやることを確認しましょう"
+        b.tvMemoGateTitle.text = if (isGateMode) "まずメモを確認" else "メモ"
+        b.tvMemoGateSub.text = if (isGateMode) {
+            "動画を見る前にメモを確認しましょう"
         } else {
-            "やることを整理・チェックできます"
+            "メモの確認・追加・完了チェックができます"
         }
-        b.btnTodoConfirmProceed.text = if (isGateMode) "確認して動画を見る" else "閉じる"
+        b.btnMemoGateConfirmProceed.text = if (isGateMode) "確認して動画を見る" else "閉じる"
 
-        lateinit var adapter: TodoAdapter
+        lateinit var adapter: MemoAdapter
 
         fun updateFrequencyButton() {
             val freq = repo.loadFrequency()
-            b.btnTodoGateFrequency.text = "頻度: ${freq.shortLabel}"
+            b.btnMemoGateFrequency.text = "頻度: ${freq.shortLabel}"
         }
 
         fun refresh() {
             val all = repo.loadAll()
             val remaining = all.count { !it.done }
             val completed = all.count { it.done }
-            b.tvTodoCountSummary.text = "未完了 ${remaining} 件 / 完了 ${completed} 件"
-            b.btnClearCompletedTodos.visibility = if (completed > 0) View.VISIBLE else View.GONE
-            b.tvTodoEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
-            b.rvTodos.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
+            b.tvMemoGateCountSummary.text = "未完了 ${remaining} 件 / 完了 ${completed} 件"
+            b.btnClearCompletedMemosGate.visibility = if (completed > 0) View.VISIBLE else View.GONE
+            b.tvMemoGateEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+            b.rvMemoGate.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
             adapter.submit(all)
             if (isGateMode) {
-                b.btnTodoConfirmProceed.text = if (remaining > 0) {
+                b.btnMemoGateConfirmProceed.text = if (remaining > 0) {
                     "未完了 ${remaining}件 を確認して動画を見る"
                 } else {
                     "確認して動画を見る"
                 }
             }
+            onChanged?.invoke()
         }
 
-        adapter = TodoAdapter(
+        adapter = MemoAdapter(
             onToggleDone = { item ->
                 repo.toggleDone(item.id)
                 refresh()
             },
+            onCopy = { item ->
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Memo", item.body))
+                Toast.makeText(activity, "コピーしました", Toast.LENGTH_SHORT).show()
+            },
             onEdit = { item ->
-                val input = EditText(activity).apply {
-                    setText(item.text)
-                    setSelection(text?.length ?: 0)
+                MemoEditorBottomSheet.show(
+                    context = activity,
+                    existing = item,
+                    voiceInputManager = voiceInputManager
+                ) { updated ->
+                    repo.upsert(updated)
+                    refresh()
                 }
-                AlertDialog.Builder(activity)
-                    .setTitle("ToDo を編集")
-                    .setView(input)
-                    .setPositiveButton("保存") { _, _ ->
-                        repo.updateText(item.id, input.text?.toString().orEmpty())
-                        refresh()
-                    }
-                    .setNegativeButton("キャンセル", null)
-                    .show()
             },
             onDelete = { item ->
                 repo.delete(item.id)
@@ -130,40 +136,64 @@ object TodoGateDialog {
             }
         )
 
-        b.rvTodos.layoutManager = LinearLayoutManager(activity)
-        b.rvTodos.adapter = adapter
+        b.rvMemoGate.layoutManager = LinearLayoutManager(activity)
+        b.rvMemoGate.adapter = adapter
 
-        val addCurrentTodo = {
-            val text = b.etNewTodo.text?.toString()?.trim().orEmpty()
+        if (voiceInputManager != null) {
+            b.btnGateMemoVoice.visibility = View.VISIBLE
+            VoiceInputManager.applyButtonState(b.btnGateMemoVoice, listening = false)
+            b.btnGateMemoVoice.setOnClickListener {
+                voiceInputManager.toggle(
+                    target = b.etNewMemoGate,
+                    multiline = false,
+                    allowExternalFallback = true
+                ) { listening, statusText ->
+                    VoiceInputManager.applyButtonState(b.btnGateMemoVoice, listening)
+                    if (!statusText.isNullOrBlank()) {
+                        b.tvGateVoiceStatus.visibility = View.VISIBLE
+                        b.tvGateVoiceStatus.text = statusText
+                    } else {
+                        b.tvGateVoiceStatus.visibility = View.GONE
+                    }
+                }
+            }
+        } else {
+            b.btnGateMemoVoice.visibility = View.GONE
+        }
+
+        val addCurrentMemo = {
+            voiceInputManager?.cancelForTarget(b.etNewMemoGate)
+            val text = b.etNewMemoGate.text?.toString()?.trim().orEmpty()
             if (text.isNotEmpty()) {
                 repo.add(text)
-                b.etNewTodo.text?.clear()
+                b.etNewMemoGate.text?.clear()
                 refresh()
             }
         }
-        b.btnAddTodo.setOnClickListener { addCurrentTodo() }
-        b.etNewTodo.setOnEditorActionListener { _, actionId, event ->
+        b.btnAddMemoGate.setOnClickListener { addCurrentMemo() }
+        b.etNewMemoGate.setOnEditorActionListener { _, actionId, event ->
             if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO ||
                 (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
             ) {
-                addCurrentTodo()
+                addCurrentMemo()
                 true
             } else false
         }
 
-        b.btnClearCompletedTodos.setOnClickListener {
+        b.btnClearCompletedMemosGate.setOnClickListener {
             repo.clearCompleted()
             refresh()
         }
 
-        b.btnTodoGateFrequency.setOnClickListener {
+        b.btnMemoGateFrequency.setOnClickListener {
             showFrequencyPicker(activity, repo) {
                 updateFrequencyButton()
                 onFrequencyChanged?.invoke()
             }
         }
 
-        b.btnTodoConfirmProceed.setOnClickListener {
+        b.btnMemoGateConfirmProceed.setOnClickListener {
+            voiceInputManager?.cancelForTarget(b.etNewMemoGate)
             if (isGateMode) {
                 repo.markGateConfirmed()
             }
@@ -180,6 +210,7 @@ object TodoGateDialog {
         }
 
         dialog.setOnDismissListener {
+            voiceInputManager?.cancelForTarget(b.etNewMemoGate)
             if (activeDialog === dialog) {
                 activeDialog = null
                 activeOwnerActivity = null
@@ -194,20 +225,20 @@ object TodoGateDialog {
         activeOwnerActivity = activity
         activeIsGateMode = isGateMode
         dialog.show()
-        ViewCompat.requestApplyInsets(b.todoGateRoot)
+        ViewCompat.requestApplyInsets(b.memoGateRoot)
     }
 
     fun showFrequencyPicker(
         activity: Activity,
-        repo: TodoRepository,
-        onSelected: (TodoGateFrequency) -> Unit
+        repo: MemoRepository,
+        onSelected: (MemoGateFrequency) -> Unit
     ) {
-        val options = TodoGateFrequency.entries.toTypedArray()
+        val options = MemoGateFrequency.entries.toTypedArray()
         val labels = options.map { it.label }.toTypedArray()
         val currentIdx = options.indexOf(repo.loadFrequency()).coerceAtLeast(0)
 
         AlertDialog.Builder(activity)
-            .setTitle("起動時 ToDo の表示頻度")
+            .setTitle("起動時メモの表示頻度")
             .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                 val chosen = options[which]
                 repo.saveFrequency(chosen)

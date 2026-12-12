@@ -5,7 +5,7 @@ import android.app.Application
 import android.os.Bundle
 
 /**
- * Tracks cold-start and background-to-foreground transitions so the ToDo check-in gate
+ * Tracks cold-start and background-to-foreground transitions so the startup memo check-in gate
  * only opens when the user enters the app (never when navigating internally between
  * MainActivity and LockedPlayerActivity).
  */
@@ -16,14 +16,14 @@ class DopagakiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        pendingTodoGateCheck = true
+        pendingMemoGateCheck = true
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
 
             override fun onActivityStarted(activity: Activity) {
                 if (startedActivityCount == 0 && !isChangingConfig) {
-                    pendingTodoGateCheck = true
+                    pendingMemoGateCheck = true
                 }
                 startedActivityCount++
             }
@@ -43,16 +43,16 @@ class DopagakiApp : Application() {
 
     companion object {
         @Volatile
-        private var pendingTodoGateCheck: Boolean = true
+        private var pendingMemoGateCheck: Boolean = true
 
-        fun consumePendingTodoGateCheck(): Boolean {
-            val shouldCheck = pendingTodoGateCheck
-            pendingTodoGateCheck = false
+        fun consumePendingMemoGateCheck(): Boolean {
+            val shouldCheck = pendingMemoGateCheck
+            pendingMemoGateCheck = false
             return shouldCheck
         }
 
-        fun requestTodoGateRecheck() {
-            pendingTodoGateCheck = true
+        fun requestMemoGateRecheck() {
+            pendingMemoGateCheck = true
         }
     }
 }

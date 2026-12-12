@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/bg_surface"
     android:orientation="vertical"
     android:padding="16dp">
+
+    <TextView
+        android:id="@+id/tvMemoVoiceStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_pill_surface"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:textColor="@color/accent_warn"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
     <EditText
         android:id="@+id/etMemoBody"
@@ -12,7 +25,7 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_pill_surface"
         android:gravity="top|start"
-        android:hint="メモ"
+        android:hint="メモ（キーボードまたは音声入力で書けます）"
         android:inputType="textMultiLine|textCapSentences"
         android:lineSpacingExtra="4dp"
         android:maxLines="14"
@@ -36,8 +49,21 @@
             style="@style/Widget.Dopagakiller.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
             android:text="+ 00:00"
             android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnMemoVoice"
+            style="@style/Widget.Dopagakiller.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="音声"
+            app:icon="@drawable/ic_mic"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            app:iconSize="15dp"
+            app:iconTint="@color/text_primary" />
 
         <View
             android:layout_width="0dp"

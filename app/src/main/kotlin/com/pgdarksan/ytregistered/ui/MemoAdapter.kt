@@ -1,5 +1,6 @@
 package com.pgdarksan.ytregistered.ui
 
+import android.graphics.Paint
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -9,6 +10,7 @@ import com.pgdarksan.ytregistered.databinding.ItemMemoBinding
 import com.pgdarksan.ytregistered.logic.TimeFormatter
 
 class MemoAdapter(
+    private val onToggleDone: (MemoItem) -> Unit,
     private val onCopy: (MemoItem) -> Unit,
     private val onEdit: (MemoItem) -> Unit,
     private val onDelete: (MemoItem) -> Unit,
@@ -32,20 +34,34 @@ class MemoAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val m = items[position]
-        holder.b.tvMemoItemBody.text = m.body
+        val b = holder.b
+
+        b.cbMemoDone.setOnCheckedChangeListener(null)
+        b.cbMemoDone.isChecked = m.done
+        b.cbMemoDone.setOnCheckedChangeListener { _, _ -> onToggleDone(m) }
+
+        b.tvMemoItemBody.text = m.body
+        if (m.done) {
+            b.tvMemoItemBody.paintFlags = b.tvMemoItemBody.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            b.tvMemoItemBody.alpha = 0.5f
+        } else {
+            b.tvMemoItemBody.paintFlags = b.tvMemoItemBody.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            b.tvMemoItemBody.alpha = 1.0f
+        }
+
         val tsSec = if (onJumpToSec != null) TimeFormatter.extractFirstTimestampSeconds(m.body) else null
         if (tsSec != null && onJumpToSec != null) {
-            holder.b.btnMemoItemJump.visibility = View.VISIBLE
-            holder.b.btnMemoItemJump.text = "▶ ${TimeFormatter.formatDurationShort(tsSec)}"
-            holder.b.btnMemoItemJump.setOnClickListener { onJumpToSec.invoke(tsSec) }
+            b.btnMemoItemJump.visibility = View.VISIBLE
+            b.btnMemoItemJump.text = "▶ ${TimeFormatter.formatDurationShort(tsSec)}"
+            b.btnMemoItemJump.setOnClickListener { onJumpToSec.invoke(tsSec) }
         } else {
-            holder.b.btnMemoItemJump.visibility = View.GONE
-            holder.b.btnMemoItemJump.setOnClickListener(null)
+            b.btnMemoItemJump.visibility = View.GONE
+            b.btnMemoItemJump.setOnClickListener(null)
         }
-        holder.b.tvMemoItemBody.setOnClickListener { onEdit(m) }
-        holder.b.btnMemoItemCopy.setOnClickListener { onCopy(m) }
-        holder.b.btnMemoItemEdit.setOnClickListener { onEdit(m) }
-        holder.b.btnMemoItemDelete.setOnClickListener { onDelete(m) }
+        b.tvMemoItemBody.setOnClickListener { onEdit(m) }
+        b.btnMemoItemCopy.setOnClickListener { onCopy(m) }
+        b.btnMemoItemEdit.setOnClickListener { onEdit(m) }
+        b.btnMemoItemDelete.setOnClickListener { onDelete(m) }
     }
 
     class VH(val b: ItemMemoBinding) : RecyclerView.ViewHolder(b.root)

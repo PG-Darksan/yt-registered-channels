@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
@@ -54,7 +56,8 @@ import com.pgdarksan.ytregistered.ui.ChannelAdapter
 import com.pgdarksan.ytregistered.ui.FeedAdapter
 import com.pgdarksan.ytregistered.ui.MemoAdapter
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
-import com.pgdarksan.ytregistered.ui.TodoGateDialog
+import com.pgdarksan.ytregistered.ui.MemoGateDialog
+import com.pgdarksan.ytregistered.ui.VoiceInputManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,7 +68,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
     private lateinit var prefs: AppPrefs
+    private lateinit var voiceInputManager: VoiceInputManager
     private var settings = AntiDopamineSettings()
+    private var isSyncingGuardUi = false
 
     private lateinit var feedAdapter: FeedAdapter
     private lateinit var feedTouchHelper: ItemTouchHelper
@@ -101,6 +106,8 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+
+        voiceInputManager = VoiceInputManager(this)
 
         applyNotchInsets()
 
@@ -211,19 +218,26 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         settings = prefs.loadAntiDopamineSettings()
         syncGuardSettingsUi()
-        updateTodoFrequencySettingUi()
+        updateMemoFrequencySettingUi()
         updateChannelManagerButtonUi()
         updateDismissedRestoreButton()
         renderFeedList()
         renderMemosTab()
-        if (DopagakiApp.consumePendingTodoGateCheck() && prefs.todoRepository.shouldShowGate()) {
-            TodoGateDialog.show(
+        if (DopagakiApp.consumePendingMemoGateCheck() && prefs.memoRepository.shouldShowGate()) {
+            MemoGateDialog.show(
                 activity = this,
-                repo = prefs.todoRepository,
+                repo = prefs.memoRepository,
                 isGateMode = true,
-                onFrequencyChanged = { updateTodoFrequencySettingUi() }
+                voiceInputManager = voiceInputManager,
+                onChanged = { renderMemosTab() },
+                onFrequencyChanged = { updateMemoFrequencySettingUi() }
             )
         }
+    }
+
+    override fun onPause() {
+        voiceInputManager.onActivityPause()
+        super.onPause()
     }
 
     private fun handleIncomingShareIntent(intent: Intent?) {
@@ -296,16 +310,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        b.btnQuickTodoTop.setOnClickListener {
-            TodoGateDialog.show(
-                activity = this,
-                repo = prefs.todoRepository,
-                isGateMode = false,
-                onFrequencyChanged = { updateTodoFrequencySettingUi() }
-            )
-        }
         b.btnQuickMemoTop.setOnClickListener {
-            MemoEditorBottomSheet.show(this, existing = null) { saved ->
+            MemoEditorBottomSheet.show(
+                context = this,
+                existing = null,
+                voiceInputManager = voiceInputManager
+            ) { saved ->
                 prefs.memoRepository.upsert(saved)
                 renderMemosTab()
                 Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
@@ -412,6 +422,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupBottomNav() {
         b.bottomNav.setOnItemSelectedListener { item ->
             if (currentTabId != item.itemId) {
+                voiceInputManager.cancel()
                 currentFocus?.let { hideKeyboard(it) }
             }
             currentTabId = item.itemId
@@ -426,7 +437,8 @@ class MainActivity : AppCompatActivity() {
                     syncMemoTabModeUi()
                 }
                 R.id.nav_guard -> {
-                    updateTodoFrequencySettingUi()
+                    syncLockUntilVideoEndsUi()
+                    updateMemoFrequencySettingUi()
                     updateChannelManagerButtonUi()
                     updateDismissedRestoreButton()
                 }
@@ -455,7 +467,11 @@ class MainActivity : AppCompatActivity() {
             },
             onClickMp4 = { video -> promptAndDownloadVideos(listOf(video)) },
             onClickMemo = {
-                MemoEditorBottomSheet.show(this, existing = null) { saved ->
+                MemoEditorBottomSheet.show(
+                    context = this,
+                    existing = null,
+                    voiceInputManager = voiceInputManager
+                ) { saved ->
                     prefs.memoRepository.upsert(saved)
                     renderMemosTab()
                     Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
@@ -776,6 +792,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupMemosTab() {
         memoAdapter = MemoAdapter(
+            onToggleDone = { memo ->
+                prefs.memoRepository.toggleDone(memo.id)
+                renderMemosTab()
+            },
             onCopy = { memo ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Memo", memo.body))
@@ -800,6 +820,7 @@ class MainActivity : AppCompatActivity() {
             syncMemoTabModeUi()
         }
         b.btnMemoModeList.setOnClickListener {
+            voiceInputManager.cancelForTarget(b.etInlineMemoBody)
             hideKeyboard(b.etInlineMemoBody)
             isMemoWriteMode = false
             syncMemoTabModeUi()
@@ -812,6 +833,23 @@ class MainActivity : AppCompatActivity() {
             b.etInlineMemoBody.requestFocus()
         }
 
+        VoiceInputManager.applyButtonState(b.btnInlineMemoVoice, listening = false)
+        b.btnInlineMemoVoice.setOnClickListener {
+            voiceInputManager.toggle(
+                target = b.etInlineMemoBody,
+                multiline = true,
+                allowExternalFallback = true
+            ) { listening, statusText ->
+                VoiceInputManager.applyButtonState(b.btnInlineMemoVoice, listening)
+                if (!statusText.isNullOrBlank()) {
+                    b.tvInlineVoiceStatus.visibility = View.VISIBLE
+                    b.tvInlineVoiceStatus.text = statusText
+                } else {
+                    b.tvInlineVoiceStatus.visibility = View.GONE
+                }
+            }
+        }
+
         b.etInlineMemoBody.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -821,10 +859,12 @@ class MainActivity : AppCompatActivity() {
         })
 
         b.btnInlineMemoReset.setOnClickListener {
+            voiceInputManager.cancelForTarget(b.etInlineMemoBody)
             resetInlineMemoEditor()
         }
 
         b.btnInlineMemoSave.setOnClickListener {
+            voiceInputManager.cancelForTarget(b.etInlineMemoBody)
             val body = b.etInlineMemoBody.text?.toString()?.trim().orEmpty()
             if (body.isEmpty()) {
                 Toast.makeText(this, "内容が空です", Toast.LENGTH_SHORT).show()
@@ -853,6 +893,10 @@ class MainActivity : AppCompatActivity() {
         b.btnClearMemoSearchTab.setOnClickListener {
             b.etMemoSearchTab.text?.clear()
             hideKeyboard(b.etMemoSearchTab)
+        }
+        b.btnClearCompletedMemosTab.setOnClickListener {
+            prefs.memoRepository.clearCompleted()
+            renderMemosTab()
         }
 
         syncMemoTabModeUi()
@@ -884,6 +928,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncInlineMemoActionsUi() {
         if (!isMemoWriteMode) {
+            b.btnInlineMemoVoice.visibility = View.GONE
             b.btnInlineMemoReset.visibility = View.GONE
             b.btnInlineMemoSave.visibility = View.GONE
             return
@@ -891,6 +936,7 @@ class MainActivity : AppCompatActivity() {
         val isEditing = editingMemoItem != null
         val hasText = !b.etInlineMemoBody.text.isNullOrEmpty()
         b.tvEditingMemoBanner.visibility = if (isEditing) View.VISIBLE else View.GONE
+        b.btnInlineMemoVoice.visibility = View.VISIBLE
         b.btnInlineMemoSave.visibility = View.VISIBLE
         b.btnInlineMemoSave.text = if (isEditing) "更新" else "保存"
         b.btnInlineMemoReset.visibility = if (isEditing || hasText) View.VISIBLE else View.GONE
@@ -931,27 +977,52 @@ class MainActivity : AppCompatActivity() {
             syncGuardSpeedSlider()
         }
 
-        b.swExcludeShorts.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(excludeShorts = checked)) }
-        b.swGrayscaleThumbs.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(grayscaleThumbnails = checked)) }
-        b.swHideThumbs.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(hideThumbnailsCompletely = checked)) }
-        b.swGrayscalePlayer.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(grayscalePlayerScreen = checked)) }
-        b.swApplyRateToAds.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(applyRateToAds = checked)) }
-        b.swAutoSkipAd.setOnCheckedChangeListener { _, checked -> updateSettings(settings.copy(autoClickAdSkip = checked)) }
-
-        b.btnTodoGateFrequencySetting.setOnClickListener {
-            TodoGateDialog.showFrequencyPicker(this, prefs.todoRepository) {
-                updateTodoFrequencySettingUi()
+        b.swExcludeShorts.setOnCheckedChangeListener { _, checked ->
+            if (!isSyncingGuardUi) updateSettings(settings.copy(excludeShorts = checked))
+        }
+        b.swGrayscaleThumbs.setOnCheckedChangeListener { _, checked ->
+            if (!isSyncingGuardUi) updateSettings(settings.copy(grayscaleThumbnails = checked))
+        }
+        b.swHideThumbs.setOnCheckedChangeListener { _, checked ->
+            if (!isSyncingGuardUi) updateSettings(settings.copy(hideThumbnailsCompletely = checked))
+        }
+        b.swGrayscalePlayer.setOnCheckedChangeListener { _, checked ->
+            if (!isSyncingGuardUi) updateSettings(settings.copy(grayscalePlayerScreen = checked))
+        }
+        b.swApplyRateToAds.setOnCheckedChangeListener { _, checked ->
+            if (!isSyncingGuardUi) updateSettings(settings.copy(applyRateToAds = checked))
+        }
+        b.swAutoSkipAd.setOnCheckedChangeListener { _, checked ->
+            if (!isSyncingGuardUi) updateSettings(settings.copy(autoClickAdSkip = checked))
+        }
+        b.swLockUntilVideoEnds.setOnCheckedChangeListener { _, checked ->
+            if (isSyncingGuardUi) return@setOnCheckedChangeListener
+            updateSettings(settings.copy(lockUntilVideoEnds = checked))
+            syncLockUntilVideoEndsUi()
+            if (checked) {
+                showVideoLockSetupGuideDialog()
             }
         }
-        b.btnOpenTodoListSetting.setOnClickListener {
-            TodoGateDialog.show(
+
+        b.btnOpenAppPinningSettings.setOnClickListener { openAppPinningSettings() }
+        b.btnOpenOverlayPermission.setOnClickListener { openOverlayPermissionSettings() }
+
+        b.btnMemoGateFrequencySetting.setOnClickListener {
+            MemoGateDialog.showFrequencyPicker(this, prefs.memoRepository) {
+                updateMemoFrequencySettingUi()
+            }
+        }
+        b.btnOpenMemoGateSetting.setOnClickListener {
+            MemoGateDialog.show(
                 activity = this,
-                repo = prefs.todoRepository,
+                repo = prefs.memoRepository,
                 isGateMode = false,
-                onFrequencyChanged = { updateTodoFrequencySettingUi() }
+                voiceInputManager = voiceInputManager,
+                onChanged = { renderMemosTab() },
+                onFrequencyChanged = { updateMemoFrequencySettingUi() }
             )
         }
-        updateTodoFrequencySettingUi()
+        updateMemoFrequencySettingUi()
 
         b.btnManageChannelsSetting.setOnClickListener { showChannelManagerSheet() }
         updateChannelManagerButtonUi()
@@ -965,18 +1036,78 @@ class MainActivity : AppCompatActivity() {
         updateDismissedRestoreButton()
     }
 
-    private fun updateTodoFrequencySettingUi() {
-        b.btnTodoGateFrequencySetting.text = prefs.todoRepository.loadFrequency().label
+    private fun openAppPinningSettings() {
+        Toast.makeText(this, "「アプリの固定（画面の固定）」をONにしてください", Toast.LENGTH_LONG).show()
+        try {
+            startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun openOverlayPermissionSettings() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "設定画面を開けませんでした", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showVideoLockSetupGuideDialog() {
+        val hasOverlay = Settings.canDrawOverlays(this)
+        val overlayNote = if (hasOverlay) {
+            "・自動復帰権限（他アプリの上に表示）: 許可済"
+        } else {
+            "・任意:「自動復帰」を許可すると、画面固定がOFFのときでもホーム移動後に自動で動画へ戻ります"
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle("動画終了までアプリ外ロック")
+            .setMessage(
+                "・動画再生中は「戻る」操作がブロックされ、動画が終わると自動解除されます\n" +
+                    "・ホーム画面や他アプリへの切替もブロックするには、Android設定で「アプリの固定（画面固定）」をONにしてください\n" +
+                    "$overlayNote\n" +
+                    "・緊急時（ライブ配信や読込エラー等）は、再生画面左上の🔒を長押し（5秒）で解除できます"
+            )
+            .setPositiveButton("OK", null)
+            .setNeutralButton("画面固定の設定") { _, _ -> openAppPinningSettings() }
+        if (!hasOverlay) {
+            builder.setNegativeButton("自動復帰を許可") { _, _ -> openOverlayPermissionSettings() }
+        }
+        builder.show()
+    }
+
+    private fun syncLockUntilVideoEndsUi() {
+        b.lockUntilVideoEndsSetupContainer.visibility = if (settings.lockUntilVideoEnds) View.VISIBLE else View.GONE
+        val hasOverlay = Settings.canDrawOverlays(this)
+        b.btnOpenOverlayPermission.text = if (hasOverlay) "自動復帰: 許可済" else "自動復帰: 未許可"
+    }
+
+    private fun updateMemoFrequencySettingUi() {
+        b.btnMemoGateFrequencySetting.text = prefs.memoRepository.loadFrequency().label
     }
 
     private fun syncGuardSettingsUi() {
-        syncGuardSpeedSlider()
-        if (b.swExcludeShorts.isChecked != settings.excludeShorts) b.swExcludeShorts.isChecked = settings.excludeShorts
-        if (b.swGrayscaleThumbs.isChecked != settings.grayscaleThumbnails) b.swGrayscaleThumbs.isChecked = settings.grayscaleThumbnails
-        if (b.swHideThumbs.isChecked != settings.hideThumbnailsCompletely) b.swHideThumbs.isChecked = settings.hideThumbnailsCompletely
-        if (b.swGrayscalePlayer.isChecked != settings.grayscalePlayerScreen) b.swGrayscalePlayer.isChecked = settings.grayscalePlayerScreen
-        if (b.swApplyRateToAds.isChecked != settings.applyRateToAds) b.swApplyRateToAds.isChecked = settings.applyRateToAds
-        if (b.swAutoSkipAd.isChecked != settings.autoClickAdSkip) b.swAutoSkipAd.isChecked = settings.autoClickAdSkip
+        isSyncingGuardUi = true
+        try {
+            syncGuardSpeedSlider()
+            if (b.swExcludeShorts.isChecked != settings.excludeShorts) b.swExcludeShorts.isChecked = settings.excludeShorts
+            if (b.swGrayscaleThumbs.isChecked != settings.grayscaleThumbnails) b.swGrayscaleThumbs.isChecked = settings.grayscaleThumbnails
+            if (b.swHideThumbs.isChecked != settings.hideThumbnailsCompletely) b.swHideThumbs.isChecked = settings.hideThumbnailsCompletely
+            if (b.swGrayscalePlayer.isChecked != settings.grayscalePlayerScreen) b.swGrayscalePlayer.isChecked = settings.grayscalePlayerScreen
+            if (b.swApplyRateToAds.isChecked != settings.applyRateToAds) b.swApplyRateToAds.isChecked = settings.applyRateToAds
+            if (b.swAutoSkipAd.isChecked != settings.autoClickAdSkip) b.swAutoSkipAd.isChecked = settings.autoClickAdSkip
+            if (b.swLockUntilVideoEnds.isChecked != settings.lockUntilVideoEnds) b.swLockUntilVideoEnds.isChecked = settings.lockUntilVideoEnds
+            syncLockUntilVideoEndsUi()
+        } finally {
+            isSyncingGuardUi = false
+        }
     }
 
     private fun updateDismissedRestoreButton() {
@@ -1116,9 +1247,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderMemosTab() {
-        val totalCount = prefs.memoRepository.loadAll().size
+        val all = prefs.memoRepository.loadAll()
+        val remaining = all.count { !it.done }
+        val completed = all.count { it.done }
         val items = prefs.memoRepository.search(memoSearchQuery)
-        b.btnMemoModeList.text = "一覧 ($totalCount)"
+        b.btnMemoModeList.text = "一覧 (${all.size})"
+        b.tvMemoTabSummary.text = "未完了 ${remaining} 件 / 完了 ${completed} 件"
+        b.btnClearCompletedMemosTab.visibility = if (completed > 0) View.VISIBLE else View.GONE
         b.tvMemoEmptyTab.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         b.rvMemosTab.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         memoAdapter.submit(items)
@@ -1336,10 +1471,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        val wasGateOpen = TodoGateDialog.dismissForActivityDestroy(this)
+        val wasGateOpen = MemoGateDialog.dismissForActivityDestroy(this)
         if (wasGateOpen && isChangingConfigurations) {
-            DopagakiApp.requestTodoGateRecheck()
+            DopagakiApp.requestMemoGateRecheck()
         }
+        voiceInputManager.onActivityDestroy()
         resolveJob?.cancel()
         fullFetchJob?.cancel()
         downloadJob?.cancel()

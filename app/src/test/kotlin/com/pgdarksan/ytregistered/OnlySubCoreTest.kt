@@ -302,42 +302,60 @@ class OnlySubCoreTest {
     }
 
     @Test
-    fun todoRepositoryAndGateFrequencyPolicyWork() {
+    fun unifiedMemoRepositoryLegacyMigrationAndGateFrequencyPolicyWork() {
         val store = MemStore()
         var nowMs = 1_000_000L
         var today = "2026-12-10"
-        val repo = com.pgdarksan.ytregistered.data.TodoRepository(
+
+        // Pre-populate legacy ToDo entries and existing memo before first unified load
+        store.putString(
+            "onlysub_todos_v1",
+            """[{"id":"legacy-1","text":"英単語 30個","done":false,"createdAt":1000},{"id":"legacy-2","text":"完了済みタスク","done":true,"createdAt":1500}]"""
+        )
+        store.putString(
+            "onlysub_memos_v1",
+            """[{"id":"memo-1","body":"既存メモ","updatedAt":1200}]"""
+        )
+
+        val repo = com.pgdarksan.ytregistered.data.MemoRepository(
             store = store,
             nowProvider = { nowMs },
             todayProvider = { today }
         )
 
         // Default frequency is EVERY_TIME
-        assertEquals(com.pgdarksan.ytregistered.data.TodoGateFrequency.EVERY_TIME, repo.loadFrequency())
+        assertEquals(com.pgdarksan.ytregistered.data.MemoGateFrequency.EVERY_TIME, repo.loadFrequency())
         assertTrue(repo.shouldShowGate())
 
-        // CRUD & sorting (incomplete before completed, newest first within each group)
-        nowMs = 1_000L
-        repo.add("英単語 30個")
+        // Legacy ToDos are automatically merged into unified memos (incomplete newest first, completed after)
+        val migrated = repo.loadAll()
+        assertEquals(3, migrated.size)
+        assertEquals("既存メモ", migrated[0].body)
+        assertEquals("英単語 30個", migrated[1].body)
+        assertFalse(migrated[1].done)
+        assertEquals("完了済みタスク", migrated[2].body)
+        assertTrue(migrated[2].done)
+
+        // Adding, toggling done, updating, and clearing completed
         nowMs = 2_000L
         repo.add("数学 課題")
-        val items = repo.loadAll()
-        assertEquals(2, items.size)
-        assertEquals("数学 課題", items[0].text)
-        assertEquals("英単語 30個", items[1].text)
+        val afterAdd = repo.loadAll()
+        assertEquals("数学 課題", afterAdd[0].body)
 
-        repo.toggleDone(items[0].id)
+        repo.toggleDone(afterAdd[0].id)
         val afterToggle = repo.loadAll()
-        assertEquals("英単語 30個", afterToggle[0].text)
-        assertFalse(afterToggle[0].done)
-        assertEquals("数学 課題", afterToggle[1].text)
-        assertTrue(afterToggle[1].done)
+        assertEquals("既存メモ", afterToggle[0].body)
+        assertTrue(afterToggle.first { it.body == "数学 課題" }.done)
 
-        repo.updateText(afterToggle[0].id, "英単語 50個")
-        assertEquals("英単語 50個", repo.loadAll()[0].text)
+        val target = afterToggle.first { it.body == "英単語 30個" }
+        nowMs = 3_000L
+        repo.upsert(target.copy(body = "英単語 50個"))
+        assertEquals("英単語 50個", repo.loadAll()[0].body)
 
         repo.clearCompleted()
-        assertEquals(1, repo.loadAll().size)
+        val remaining = repo.loadAll()
+        assertEquals(2, remaining.size)
+        assertTrue(remaining.none { it.done })
 
         // Frequency: EVERY_TIME always shows even after confirmation
         nowMs = 10_000_000L
@@ -345,7 +363,7 @@ class OnlySubCoreTest {
         assertTrue(repo.shouldShowGate())
 
         // Frequency: EVERY_15_MIN suppresses before 15m, shows at/after 15m
-        repo.saveFrequency(com.pgdarksan.ytregistered.data.TodoGateFrequency.EVERY_15_MIN)
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.MemoGateFrequency.EVERY_15_MIN)
         assertFalse(repo.shouldShowGate())
         nowMs += 14 * 60_000L
         assertFalse(repo.shouldShowGate())
@@ -353,15 +371,76 @@ class OnlySubCoreTest {
         assertTrue(repo.shouldShowGate())
 
         // Frequency: ONCE_PER_DAY suppresses same day, shows next day
-        repo.saveFrequency(com.pgdarksan.ytregistered.data.TodoGateFrequency.ONCE_PER_DAY)
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.MemoGateFrequency.ONCE_PER_DAY)
         repo.markGateConfirmed()
         assertFalse(repo.shouldShowGate())
         today = "2026-12-11"
         assertTrue(repo.shouldShowGate())
 
         // Frequency: OFF never shows
-        repo.saveFrequency(com.pgdarksan.ytregistered.data.TodoGateFrequency.OFF)
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.MemoGateFrequency.OFF)
         assertFalse(repo.shouldShowGate())
+    }
+
+    @Test
+    fun voiceMemoTextInsertionAndVideoExitLockPolicyWork() {
+        // Empty text
+        assertEquals("音声メモ" to 4, com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("", 0, 0, "  音声メモ  ", multiline = true))
+        // Appending after timestamp ending with space does not insert extra newline
+        assertEquals(
+            "[03:15] 重要ポイント" to 14,
+            com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("[03:15] ", 8, 8, "重要ポイント", multiline = true)
+        )
+        // Appending to existing multiline text adds newline; single-line adds space
+        assertEquals(
+            "1行目\n2行目" to 7,
+            com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("1行目", -1, -1, "2行目", multiline = true)
+        )
+        assertEquals(
+            "英単語 復習" to 6,
+            com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("英単語", 3, 3, "復習", multiline = false)
+        )
+
+        // Video exit lock disabled never locks
+        val unlockedPolicy = com.pgdarksan.ytregistered.logic.VideoExitLockPolicy(isSettingEnabled = false)
+        assertFalse(unlockedPolicy.isLocked())
+
+        // Video exit lock enabled ignores pre-roll ad & post-ad stale ended frame, then unlocks on main video end
+        val lockPolicy = com.pgdarksan.ytregistered.logic.VideoExitLockPolicy(isSettingEnabled = true)
+        assertTrue(lockPolicy.isLocked())
+        assertFalse(lockPolicy.onPlayerState(isAd = true, isPlaying = true, isEnded = false, currentTimeSec = 5, durationSec = 15))
+        assertFalse(lockPolicy.onVideoEndedEvent(isAd = true, durationSec = 15))
+        // Immediately after ad ends before main video begins, stale ended event must NOT unlock
+        assertFalse(lockPolicy.onVideoEndedEvent(isAd = false, durationSec = 15))
+        assertTrue(lockPolicy.isLocked())
+
+        // Main video playback starts
+        assertFalse(lockPolicy.onPlayerState(isAd = false, isPlaying = true, isEnded = false, currentTimeSec = 10, durationSec = 120))
+        assertEquals(110, lockPolicy.remainingSeconds())
+        assertTrue(lockPolicy.isLocked())
+
+        // Main video finishes -> unlocks once
+        assertTrue(lockPolicy.onPlayerState(isAd = false, isPlaying = false, isEnded = true, currentTimeSec = 120, durationSec = 120))
+        assertFalse(lockPolicy.isLocked())
+        assertFalse(lockPolicy.onVideoEndedEvent(isAd = false, durationSec = 120))
+
+        // Short video without ads unlocks via ended event
+        val shortPolicy = com.pgdarksan.ytregistered.logic.VideoExitLockPolicy(isSettingEnabled = true)
+        assertTrue(shortPolicy.onVideoEndedEvent(isAd = false, durationSec = 2))
+        assertFalse(shortPolicy.isLocked())
+
+        // Emergency unlock releases lock immediately
+        val emergencyPolicy = com.pgdarksan.ytregistered.logic.VideoExitLockPolicy(isSettingEnabled = true)
+        assertTrue(emergencyPolicy.isLocked())
+        emergencyPolicy.unlockEmergency()
+        assertFalse(emergencyPolicy.isLocked())
+
+        // Lockdown JS reports ended-mode & onVideoEnded to bridge
+        val js = LockedPlayerScriptBuilder.buildBootstrapScript("dQw4w9WgXcQ", 2.0f, true)
+        assertTrue(js.contains("detectEnded"))
+        assertTrue(js.contains("ended-mode"))
+        assertTrue(js.contains("onVideoEnded"))
+        assertTrue(js.contains("isEnded"))
     }
 
     @Test

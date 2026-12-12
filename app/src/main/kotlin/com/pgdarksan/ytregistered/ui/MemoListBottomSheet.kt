@@ -19,6 +19,9 @@ object MemoListBottomSheet {
         context: Context,
         repo: MemoRepository,
         currentTimestampSec: Int? = null,
+        voiceInputManager: VoiceInputManager? = null,
+        allowExternalVoiceFallback: Boolean = true,
+        onVoiceStarted: (() -> Unit)? = null,
         onJumpToSec: ((Int) -> Unit)? = null
     ) {
         val dialog = BottomSheetDialog(context)
@@ -37,6 +40,10 @@ object MemoListBottomSheet {
         }
 
         adapter = MemoAdapter(
+            onToggleDone = { m ->
+                repo.toggleDone(m.id)
+                refresh()
+            },
             onCopy = { m ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Memo", m.body))
@@ -46,7 +53,10 @@ object MemoListBottomSheet {
                 MemoEditorBottomSheet.show(
                     context = context,
                     existing = m,
-                    currentTimestampSec = currentTimestampSec
+                    currentTimestampSec = currentTimestampSec,
+                    voiceInputManager = voiceInputManager,
+                    allowExternalVoiceFallback = allowExternalVoiceFallback,
+                    onVoiceStarted = onVoiceStarted
                 ) { updated ->
                     repo.upsert(updated)
                     refresh()
@@ -84,7 +94,10 @@ object MemoListBottomSheet {
             MemoEditorBottomSheet.show(
                 context = context,
                 existing = null,
-                currentTimestampSec = currentTimestampSec
+                currentTimestampSec = currentTimestampSec,
+                voiceInputManager = voiceInputManager,
+                allowExternalVoiceFallback = allowExternalVoiceFallback,
+                onVoiceStarted = onVoiceStarted
             ) { created ->
                 repo.upsert(created)
                 refresh()

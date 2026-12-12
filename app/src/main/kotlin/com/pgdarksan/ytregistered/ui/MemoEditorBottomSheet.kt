@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Toast
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.pgdarksan.ytregistered.data.MemoItem
 import com.pgdarksan.ytregistered.databinding.SheetMemoEditorBinding
@@ -15,12 +16,15 @@ object MemoEditorBottomSheet {
         context: Context,
         existing: MemoItem? = null,
         currentTimestampSec: Int? = null,
+        voiceInputManager: VoiceInputManager? = null,
+        allowExternalVoiceFallback: Boolean = true,
+        onVoiceStarted: (() -> Unit)? = null,
         onSaved: (MemoItem) -> Unit
     ) {
         val dialog = BottomSheetDialog(context)
         val b = SheetMemoEditorBinding.inflate(LayoutInflater.from(context))
         dialog.setContentView(b.root)
-        dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
 
         b.etMemoBody.setText(existing?.body.orEmpty())
@@ -41,8 +45,32 @@ object MemoEditorBottomSheet {
             b.btnInsertTimestamp.visibility = View.GONE
         }
 
+        if (voiceInputManager != null) {
+            b.btnMemoVoice.visibility = View.VISIBLE
+            VoiceInputManager.applyButtonState(b.btnMemoVoice, listening = false)
+            b.btnMemoVoice.setOnClickListener {
+                voiceInputManager.toggle(
+                    target = b.etMemoBody,
+                    multiline = true,
+                    allowExternalFallback = allowExternalVoiceFallback,
+                    onStartedListening = onVoiceStarted
+                ) { listening, statusText ->
+                    VoiceInputManager.applyButtonState(b.btnMemoVoice, listening)
+                    if (!statusText.isNullOrBlank()) {
+                        b.tvMemoVoiceStatus.visibility = View.VISIBLE
+                        b.tvMemoVoiceStatus.text = statusText
+                    } else {
+                        b.tvMemoVoiceStatus.visibility = View.GONE
+                    }
+                }
+            }
+        } else {
+            b.btnMemoVoice.visibility = View.GONE
+        }
+
         b.btnCancel.setOnClickListener { dialog.dismiss() }
         b.btnSave.setOnClickListener {
+            voiceInputManager?.cancelForTarget(b.etMemoBody)
             val body = b.etMemoBody.text?.toString()?.trim().orEmpty()
             if (body.isEmpty()) {
                 Toast.makeText(context, "内容が空です", Toast.LENGTH_SHORT).show()
@@ -54,6 +82,10 @@ object MemoEditorBottomSheet {
             )
             onSaved(saved)
             dialog.dismiss()
+        }
+
+        dialog.setOnDismissListener {
+            voiceInputManager?.cancelForTarget(b.etMemoBody)
         }
 
         dialog.show()

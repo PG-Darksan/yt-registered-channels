@@ -451,6 +451,18 @@ object LockedPlayerScriptBuilder {
               }
             }
 
+            function detectEnded(v, isAd) {
+              if (isAd || !v) return false;
+              var dur = isFinite(v.duration) ? v.duration : 0;
+              if (dur <= 0) return false;
+              if (v.ended) return true;
+              try {
+                var p = document.querySelector('#movie_player, .html5-video-player');
+                if (p && (p.className || '').indexOf('ended-mode') !== -1) return true;
+              } catch (_) {}
+              return false;
+            }
+
             function enforce() {
               if (!checkLock()) return;
               sweepClutterDom();
@@ -477,7 +489,14 @@ object LockedPlayerScriptBuilder {
                       enforceAbLoop(this, detectAd());
                     }, { passive: true });
                     v.addEventListener('ended', function() {
-                      if (!detectAd()) { try { this.pause(); } catch (_) {} }
+                      var adNow = detectAd();
+                      if (!adNow) {
+                        try { this.pause(); } catch (_) {}
+                        var durSec = isFinite(this.duration) ? Math.floor(this.duration) : 0;
+                        if (durSec > 0 && window.OnlySubBridge && window.OnlySubBridge.onVideoEnded) {
+                          try { window.OnlySubBridge.onVideoEnded(durSec); } catch (_) {}
+                        }
+                      }
                     }, { passive: true });
                   }
                 }
@@ -502,6 +521,7 @@ object LockedPlayerScriptBuilder {
                   currentTime: primary && isFinite(primary.currentTime) ? Math.floor(primary.currentTime) : 0,
                   duration: primary && isFinite(primary.duration) ? Math.floor(primary.duration) : 0,
                   isPlaying: !!(primary && !primary.paused && !primary.ended && primary.readyState >= 2),
+                  isEnded: detectEnded(primary, isAd),
                   isAd: !!isAd
                 };
                 try { window.OnlySubBridge.onPlayerState(JSON.stringify(payload)); } catch (_) {}

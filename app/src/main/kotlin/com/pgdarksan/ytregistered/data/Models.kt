@@ -87,11 +87,13 @@ data class FeedVideo(
 data class MemoItem(
     val id: String = UUID.randomUUID().toString(),
     val body: String,
+    val done: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("body", body)
+        put("done", done)
         put("updatedAt", updatedAt)
     }
 
@@ -107,6 +109,7 @@ data class MemoItem(
             return MemoItem(
                 id = obj.optString("id", UUID.randomUUID().toString()),
                 body = merged,
+                done = obj.optBoolean("done", false),
                 updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
             )
         }
@@ -130,33 +133,11 @@ data class AntiDopamineSettings(
     val grayscalePlayerScreen: Boolean = false,
     val defaultPlaybackRate: Float = 1.5f,
     val applyRateToAds: Boolean = true,
-    val autoClickAdSkip: Boolean = true
+    val autoClickAdSkip: Boolean = true,
+    val lockUntilVideoEnds: Boolean = false
 )
 
-data class TodoItem(
-    val id: String = UUID.randomUUID().toString(),
-    val text: String,
-    val done: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
-) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id)
-        put("text", text)
-        put("done", done)
-        put("createdAt", createdAt)
-    }
-
-    companion object {
-        fun fromJson(obj: JSONObject): TodoItem = TodoItem(
-            id = obj.optString("id", UUID.randomUUID().toString()),
-            text = obj.optString("text", "").trim(),
-            done = obj.optBoolean("done", false),
-            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-        )
-    }
-}
-
-enum class TodoGateFrequency(val code: String, val label: String, val shortLabel: String, val intervalMs: Long) {
+enum class MemoGateFrequency(val code: String, val label: String, val shortLabel: String, val intervalMs: Long) {
     EVERY_TIME("every_time", "毎回（アプリを開く度）", "毎回", 0L),
     EVERY_15_MIN("15m", "15分ごと", "15分", 15 * 60_000L),
     EVERY_30_MIN("30m", "30分ごと", "30分", 30 * 60_000L),
@@ -166,7 +147,7 @@ enum class TodoGateFrequency(val code: String, val label: String, val shortLabel
     OFF("off", "自動で開かない（手動のみ）", "手動", Long.MAX_VALUE);
 
     companion object {
-        fun fromCode(code: String?): TodoGateFrequency =
+        fun fromCode(code: String?): MemoGateFrequency =
             entries.firstOrNull { it.code == code } ?: EVERY_TIME
     }
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/todoGateRoot"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/memoGateRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_primary"
@@ -22,33 +23,33 @@
             android:orientation="vertical">
 
             <TextView
-                android:id="@+id/tvTodoGateTitle"
+                android:id="@+id/tvMemoGateTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="まず ToDo を確認"
+                android:text="まずメモを確認"
                 android:textColor="@color/text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvTodoGateSub"
+                android:id="@+id/tvMemoGateSub"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="動画を見る前にやることを確認しましょう"
+                android:text="動画を見る前にメモを確認しましょう"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTodoGateFrequency"
+            android:id="@+id/btnMemoGateFrequency"
             style="@style/Widget.Dopagakiller.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="頻度: 毎回" />
     </LinearLayout>
 
-    <!-- Add new ToDo row -->
+    <!-- Add new memo row with voice input -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -57,12 +58,12 @@
         android:orientation="horizontal">
 
         <EditText
-            android:id="@+id/etNewTodo"
+            android:id="@+id/etNewMemoGate"
             android:layout_width="0dp"
             android:layout_height="40dp"
             android:layout_weight="1"
             android:background="@drawable/bg_pill_surface"
-            android:hint="やることを追加..."
+            android:hint="メモを追加..."
             android:imeOptions="actionDone"
             android:inputType="text"
             android:maxLines="1"
@@ -73,14 +74,39 @@
             android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAddTodo"
+            android:id="@+id/btnGateMemoVoice"
+            style="@style/Widget.Dopagakiller.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="音声"
+            app:icon="@drawable/ic_mic"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            app:iconSize="15dp"
+            app:iconTint="@color/text_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAddMemoGate"
             style="@style/Widget.Dopagakiller.Button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:text="+ 追加"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvGateVoiceStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_pill_surface"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:textColor="@color/accent_warn"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
     <!-- Summary + Clear completed -->
     <LinearLayout
@@ -91,16 +117,16 @@
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/tvTodoCountSummary"
+            android:id="@+id/tvMemoGateCountSummary"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="未完了 0 件"
+            android:text="未完了 0 件 / 完了 0 件"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnClearCompletedTodos"
+            android:id="@+id/btnClearCompletedMemosGate"
             style="@style/Widget.Dopagakiller.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -109,7 +135,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- ToDo list -->
+    <!-- Memo list -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -117,18 +143,18 @@
         android:layout_weight="1">
 
         <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvTodos"
+            android:id="@+id/rvMemoGate"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:paddingBottom="8dp" />
 
         <TextView
-            android:id="@+id/tvTodoEmpty"
+            android:id="@+id/tvMemoGateEmpty"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="ToDo はまだありません\n上の欄からやることを登録できます"
+            android:text="メモはまだありません\n上の欄や音声入力から追加できます"
             android:textColor="@color/text_secondary"
             android:textSize="13sp"
             android:visibility="gone" />
@@ -136,7 +162,7 @@
 
     <!-- Bottom confirmation CTA -->
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnTodoConfirmProceed"
+        android:id="@+id/btnMemoGateConfirmProceed"
         style="@style/Widget.Dopagakiller.Button"
         android:layout_width="match_parent"
         android:layout_height="46dp"

@@ -1,6 +1,7 @@
 package com.pgdarksan.ytregistered
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,8 +10,11 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.os.Bundle
+import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -36,11 +40,13 @@ import com.pgdarksan.ytregistered.data.Mp4Quality
 import com.pgdarksan.ytregistered.databinding.ActivityLockedPlayerBinding
 import com.pgdarksan.ytregistered.logic.LockedPlayerScriptBuilder
 import com.pgdarksan.ytregistered.logic.TimeFormatter
+import com.pgdarksan.ytregistered.logic.VideoExitLockPolicy
 import com.pgdarksan.ytregistered.logic.WhitelistGuard
 import com.pgdarksan.ytregistered.network.Mp4Downloader
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
+import com.pgdarksan.ytregistered.ui.MemoGateDialog
 import com.pgdarksan.ytregistered.ui.MemoListBottomSheet
-import com.pgdarksan.ytregistered.ui.TodoGateDialog
+import com.pgdarksan.ytregistered.ui.VoiceInputManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -50,6 +56,8 @@ class LockedPlayerActivity : AppCompatActivity() {
     private lateinit var b: ActivityLockedPlayerBinding
     private lateinit var prefs: AppPrefs
     private lateinit var settings: AntiDopamineSettings
+    private lateinit var voiceInputManager: VoiceInputManager
+    private lateinit var exitLockPolicy: VideoExitLockPolicy
 
     private var videoId = ""
     private var channelId = ""
@@ -65,6 +73,11 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var abStartSec = -1
     private var abEndSec = -1
     private var downloadJob: Job? = null
+
+    private var hasRequestedLockTaskThisSession = false
+    private var suppressLeaveGuardOnce = false
+    private var emergencyUnlockDialog: AlertDialog? = null
+    private var emergencyCountdownTimer: CountDownTimer? = null
 
     private var isHeaderCollapsed = false
     private var isFooterCollapsed = false
@@ -86,6 +99,29 @@ class LockedPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private val requestLockTaskRunnable = Runnable {
+        tryStartLockTaskIfNeeded(forceRetry = false)
+    }
+
+    private val bringBackToFrontRunnable = Runnable {
+        if (isFinishing || isDestroyed) return@Runnable
+        if (!exitLockPolicy.isLocked() || isInLockTaskMode()) return@Runnable
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return@Runnable
+        if (!Settings.canDrawOverlays(this)) return@Runnable
+        try {
+            val intent = Intent(applicationContext, LockedPlayerActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
+            applicationContext.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -93,11 +129,17 @@ class LockedPlayerActivity : AppCompatActivity() {
         b = ActivityLockedPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
 
+        voiceInputManager = VoiceInputManager(
+            activity = this,
+            onBeforeExternalActivity = { suppressLeaveGuardOnce = true }
+        )
+
         applyNotchInsets()
 
         prefs = AppPrefs(this)
         settings = prefs.loadAntiDopamineSettings()
         playbackRate = TimeFormatter.clampRate(settings.defaultPlaybackRate)
+        exitLockPolicy = VideoExitLockPolicy(isSettingEnabled = settings.lockUntilVideoEnds)
 
         videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
         channelId = intent.getStringExtra(EXTRA_CHANNEL_ID).orEmpty()
@@ -124,6 +166,29 @@ class LockedPlayerActivity : AppCompatActivity() {
         applyPlayerGrayscale()
         updateSpeedUi(syncBar = true)
         updateAbRepeatUi()
+        updateExitLockUi()
+        loadAuthorizedVideo()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Re-focus intents from the video exit guard carry no EXTRA_VIDEO_ID; keep current playback intact.
+        val incomingVideoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        if (incomingVideoId.isBlank() || incomingVideoId == videoId) {
+            return
+        }
+        if (exitLockPolicy.isLocked()) {
+            showExitBlockedNotice()
+            return
+        }
+        videoId = incomingVideoId
+        channelId = intent.getStringExtra(EXTRA_CHANNEL_ID).orEmpty()
+        channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME).orEmpty()
+        videoTitle = intent.getStringExtra(EXTRA_VIDEO_TITLE).orEmpty()
+        b.tvPlayerVideoTitle.text = videoTitle.ifBlank { videoId }
+        hasRequestedLockTaskThisSession = false
+        exitLockPolicy = VideoExitLockPolicy(isSettingEnabled = settings.lockUntilVideoEnds)
+        updateExitLockUi()
         loadAuthorizedVideo()
     }
 
@@ -281,7 +346,21 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     private fun setupControls() {
-        b.btnPlayerBack.setOnClickListener { finish() }
+        b.btnPlayerBack.setOnClickListener {
+            if (exitLockPolicy.isLocked()) {
+                showExitBlockedNotice()
+            } else {
+                finishPlayerCleanly()
+            }
+        }
+        b.btnPlayerBack.setOnLongClickListener {
+            if (exitLockPolicy.isLocked()) {
+                showEmergencyUnlockDialog()
+                true
+            } else {
+                false
+            }
+        }
 
         // Collapsible player header & footer
         b.btnCollapsePlayerHeader.setOnClickListener {
@@ -361,7 +440,12 @@ class LockedPlayerActivity : AppCompatActivity() {
             MemoEditorBottomSheet.show(
                 context = this,
                 existing = null,
-                currentTimestampSec = if (!isAdPlaying) currentTimeSec else null
+                currentTimestampSec = if (!isAdPlaying) currentTimeSec else null,
+                voiceInputManager = voiceInputManager,
+                allowExternalVoiceFallback = !exitLockPolicy.isLocked(),
+                onVoiceStarted = {
+                    b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
+                }
             ) { saved ->
                 prefs.memoRepository.upsert(saved)
                 Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
@@ -373,10 +457,139 @@ class LockedPlayerActivity : AppCompatActivity() {
                 context = this,
                 repo = prefs.memoRepository,
                 currentTimestampSec = if (!isAdPlaying) currentTimeSec else null,
+                voiceInputManager = voiceInputManager,
+                allowExternalVoiceFallback = !exitLockPolicy.isLocked(),
+                onVoiceStarted = {
+                    b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
+                },
                 onJumpToSec = { sec ->
                     b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekToScript(sec), null)
                 }
             )
+        }
+    }
+
+    private fun updateExitLockUi() {
+        if (exitLockPolicy.isLocked()) {
+            val rem = exitLockPolicy.remainingSeconds()
+            b.btnPlayerBack.text = if (rem > 0) {
+                "🔒 ${TimeFormatter.formatDurationShort(rem)}"
+            } else {
+                "🔒 固定中"
+            }
+            b.btnPlayerBack.setTextColor(ContextCompat.getColor(this, R.color.accent_warn))
+        } else {
+            b.btnPlayerBack.text = "戻る"
+            b.btnPlayerBack.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
+    }
+
+    private fun showExitBlockedNotice() {
+        val rem = exitLockPolicy.remainingSeconds()
+        val msg = if (rem > 0) {
+            "動画終了まで出られません（残り ${TimeFormatter.formatDurationShort(rem)}）\n緊急解除は🔒を長押し"
+        } else {
+            "動画が終わるまで出られません\n緊急解除は🔒を長押し"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showEmergencyUnlockDialog() {
+        emergencyCountdownTimer?.cancel()
+        emergencyUnlockDialog?.dismiss()
+
+        val rem = exitLockPolicy.remainingSeconds()
+        val remLine = if (rem > 0) "残り時間: ${TimeFormatter.formatDurationShort(rem)}\n\n" else ""
+        val pinStatus = if (isInLockTaskMode()) "画面固定: ON" else "画面固定: OFF（タップで固定可能）"
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle("動画終了までロック中")
+            .setMessage(
+                "${remLine}動画が終わると自動でロックが解除されます。\n" +
+                    "読込エラー・ライブ配信・緊急時のみ強制解除できます。\n\n$pinStatus"
+            )
+            .setNegativeButton("見続ける", null)
+            .setPositiveButton("5秒後に強制解除") { _, _ ->
+                exitLockPolicy.unlockEmergency()
+                mainHandler.removeCallbacks(bringBackToFrontRunnable)
+                stopLockTaskSafe()
+                updateExitLockUi()
+                finishPlayerCleanly()
+            }
+
+        if (!isInLockTaskMode()) {
+            builder.setNeutralButton("画面を固定する") { _, _ ->
+                tryStartLockTaskIfNeeded(forceRetry = true)
+            }
+        }
+
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            val unlockBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            unlockBtn.isEnabled = false
+            emergencyCountdownTimer = object : CountDownTimer(5000L, 1000L) {
+                override fun onTick(millisUntilFinished: Long) {
+                    val sec = ((millisUntilFinished + 999L) / 1000L).coerceAtLeast(1L)
+                    unlockBtn.text = "${sec}秒後に強制解除"
+                }
+
+                override fun onFinish() {
+                    unlockBtn.text = "強制解除して戻る"
+                    unlockBtn.isEnabled = true
+                }
+            }.start()
+        }
+        dialog.setOnDismissListener {
+            emergencyCountdownTimer?.cancel()
+            emergencyCountdownTimer = null
+            if (emergencyUnlockDialog === dialog) {
+                emergencyUnlockDialog = null
+            }
+        }
+        emergencyUnlockDialog = dialog
+        dialog.show()
+    }
+
+    private fun handleVideoEnded() {
+        mainHandler.removeCallbacks(bringBackToFrontRunnable)
+        emergencyCountdownTimer?.cancel()
+        emergencyUnlockDialog?.dismiss()
+        stopLockTaskSafe()
+        updateExitLockUi()
+        if (settings.lockUntilVideoEnds) {
+            Toast.makeText(this, "動画が終了しました！ロックを解除しました", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun finishPlayerCleanly() {
+        mainHandler.removeCallbacks(bringBackToFrontRunnable)
+        mainHandler.removeCallbacks(requestLockTaskRunnable)
+        stopLockTaskSafe()
+        finish()
+    }
+
+    private fun isInLockTaskMode(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        return am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+    }
+
+    private fun tryStartLockTaskIfNeeded(forceRetry: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (!exitLockPolicy.isLocked()) return
+        if (isInLockTaskMode()) return
+        if (hasRequestedLockTaskThisSession && !forceRetry) return
+        hasRequestedLockTaskThisSession = true
+        try {
+            startLockTask()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopLockTaskSafe() {
+        if (!isInLockTaskMode()) return
+        try {
+            stopLockTask()
+        } catch (_: Exception) {
         }
     }
 
@@ -466,7 +679,13 @@ class LockedPlayerActivity : AppCompatActivity() {
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (customFullscreenView != null) exitFullscreen() else finish()
+                if (customFullscreenView != null) {
+                    exitFullscreen()
+                } else if (exitLockPolicy.isLocked()) {
+                    showExitBlockedNotice()
+                } else {
+                    finishPlayerCleanly()
+                }
             }
         })
     }
@@ -505,30 +724,59 @@ class LockedPlayerActivity : AppCompatActivity() {
         )
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val suppressed = suppressLeaveGuardOnce
+        suppressLeaveGuardOnce = false
+        if (suppressed || isFinishing || isDestroyed) return
+        if (!exitLockPolicy.isLocked() || isInLockTaskMode()) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return
+
+        if (Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "動画が終わるまでアプリの外に出られません", Toast.LENGTH_SHORT).show()
+            mainHandler.removeCallbacks(bringBackToFrontRunnable)
+            mainHandler.postDelayed(bringBackToFrontRunnable, 250L)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        val shouldShowGate = DopagakiApp.consumePendingTodoGateCheck() && prefs.todoRepository.shouldShowGate()
+        mainHandler.removeCallbacks(bringBackToFrontRunnable)
+        suppressLeaveGuardOnce = false
+
+        val pendingGate = DopagakiApp.consumePendingMemoGateCheck()
+        val shouldShowGate = pendingGate && !exitLockPolicy.isLocked() && prefs.memoRepository.shouldShowGate()
         if (shouldShowGate) {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
-            TodoGateDialog.show(
+            MemoGateDialog.show(
                 activity = this,
-                repo = prefs.todoRepository,
+                repo = prefs.memoRepository,
                 isGateMode = true,
+                voiceInputManager = voiceInputManager,
                 onDismissed = {
                     if (!isFinishing && !isDestroyed) {
                         b.playerWebView.onResume()
                     }
                 }
             )
-        } else if (!TodoGateDialog.isShowing()) {
+        } else if (!MemoGateDialog.isShowing()) {
             b.playerWebView.onResume()
         }
+
+        if (exitLockPolicy.isLocked() && !isInLockTaskMode() && !hasRequestedLockTaskThisSession) {
+            mainHandler.removeCallbacks(requestLockTaskRunnable)
+            mainHandler.postDelayed(requestLockTaskRunnable, 350L)
+        }
+
         mainHandler.removeCallbacks(progressSaveRunnable)
         mainHandler.postDelayed(progressSaveRunnable, 5000L)
     }
 
     override fun onPause() {
         mainHandler.removeCallbacks(progressSaveRunnable)
+        mainHandler.removeCallbacks(requestLockTaskRunnable)
+        voiceInputManager.onActivityPause()
         if (!isAdPlaying && currentTimeSec >= 5) {
             prefs.videoCacheRepository.saveVideoProgress(videoId, currentTimeSec, durationSec)
         }
@@ -537,12 +785,16 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        val wasGateOpen = TodoGateDialog.dismissForActivityDestroy(this)
+        val wasGateOpen = MemoGateDialog.dismissForActivityDestroy(this)
         if (wasGateOpen && isChangingConfigurations) {
-            DopagakiApp.requestTodoGateRecheck()
+            DopagakiApp.requestMemoGateRecheck()
         }
+        emergencyCountdownTimer?.cancel()
+        emergencyUnlockDialog?.dismiss()
+        voiceInputManager.onActivityDestroy()
         mainHandler.removeCallbacksAndMessages(null)
         downloadJob?.cancel()
+        stopLockTaskSafe()
         b.playerWebView.destroy()
         super.onDestroy()
     }
@@ -556,6 +808,7 @@ class LockedPlayerActivity : AppCompatActivity() {
                 val cur = obj.optInt("currentTime", 0)
                 val dur = obj.optInt("duration", 0)
                 val playing = obj.optBoolean("isPlaying", false)
+                val ended = obj.optBoolean("isEnded", false)
                 val adChanged = ad != isAdPlaying
                 isAdPlaying = ad
                 isPlaying = playing
@@ -563,10 +816,35 @@ class LockedPlayerActivity : AppCompatActivity() {
                     currentTimeSec = cur
                     if (dur > 0) durationSec = dur
                 }
-                if (adChanged) {
-                    runOnUiThread { updateSpeedUi(syncBar = false) }
+                val justEnded = exitLockPolicy.onPlayerState(
+                    isAd = ad,
+                    isPlaying = playing,
+                    isEnded = ended,
+                    currentTimeSec = cur,
+                    durationSec = dur
+                )
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (adChanged) updateSpeedUi(syncBar = false)
+                    if (justEnded) {
+                        handleVideoEnded()
+                    } else if (exitLockPolicy.isLocked()) {
+                        updateExitLockUi()
+                    }
                 }
             } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun onVideoEnded(durSec: Int) {
+            val justEnded = exitLockPolicy.onVideoEndedEvent(isAd = isAdPlaying, durationSec = durSec)
+            if (justEnded) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        handleVideoEnded()
+                    }
+                }
             }
         }
 

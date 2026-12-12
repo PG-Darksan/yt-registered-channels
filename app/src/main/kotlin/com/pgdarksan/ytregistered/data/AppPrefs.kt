@@ -24,7 +24,6 @@ class AppPrefs(context: Context) {
     val channelRepository = ChannelRepository(store)
     val videoCacheRepository = VideoCacheRepository(store)
     val memoRepository = MemoRepository(store)
-    val todoRepository = TodoRepository(store)
 
     fun loadAntiDopamineSettings(): AntiDopamineSettings = AntiDopamineSettings(
         excludeShorts = store.getBoolean("os_exclude_shorts", true),
@@ -34,7 +33,8 @@ class AppPrefs(context: Context) {
         defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f)
             .coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE),
         applyRateToAds = store.getBoolean("os_apply_rate_ads", true),
-        autoClickAdSkip = store.getBoolean("os_auto_skip_ad", true)
+        autoClickAdSkip = store.getBoolean("os_auto_skip_ad", true),
+        lockUntilVideoEnds = store.getBoolean("os_lock_until_video_ends", false)
     )
 
     fun saveAntiDopamineSettings(s: AntiDopamineSettings) {
@@ -46,6 +46,7 @@ class AppPrefs(context: Context) {
             .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE))
             .putBoolean("os_apply_rate_ads", s.applyRateToAds)
             .putBoolean("os_auto_skip_ad", s.autoClickAdSkip)
+            .putBoolean("os_lock_until_video_ends", s.lockUntilVideoEnds)
             .apply()
     }
 

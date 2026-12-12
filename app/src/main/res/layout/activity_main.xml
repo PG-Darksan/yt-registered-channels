@@ -38,14 +38,6 @@
                 android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnQuickTodoTop"
-                style="@style/Widget.Dopagakiller.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:text="ToDo" />
-
-            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnQuickMemoTop"
                 style="@style/Widget.Dopagakiller.Button"
                 android:layout_width="wrap_content"
@@ -487,10 +479,23 @@
                     android:layout_weight="1" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnInlineMemoVoice"
+                    style="@style/Widget.Dopagakiller.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="音声"
+                    app:icon="@drawable/ic_mic"
+                    app:iconGravity="textStart"
+                    app:iconPadding="4dp"
+                    app:iconSize="15dp"
+                    app:iconTint="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnInlineMemoReset"
                     style="@style/Widget.Dopagakiller.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="2dp"
                     android:text="クリア"
                     android:textColor="@color/text_secondary"
                     android:visibility="gone" />
@@ -534,6 +539,18 @@
                     android:textSize="11sp"
                     android:visibility="gone" />
 
+                <TextView
+                    android:id="@+id/tvInlineVoiceStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:background="@drawable/bg_pill_surface"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:textColor="@color/accent_warn"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
                 <EditText
                     android:id="@+id/etInlineMemoBody"
                     android:layout_width="match_parent"
@@ -541,7 +558,7 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_pill_surface"
                     android:gravity="top|start"
-                    android:hint="ここに広くメモを書けます"
+                    android:hint="ここに広くメモを書けます（音声入力も可）"
                     android:inputType="textMultiLine|textCapSentences"
                     android:lineSpacingExtra="4dp"
                     android:overScrollMode="always"
@@ -552,7 +569,7 @@
                     android:textSize="15sp" />
             </LinearLayout>
 
-            <!-- List Mode: search + saved memos -->
+            <!-- List Mode: search + completion summary + saved memos -->
             <LinearLayout
                 android:id="@+id/memoListContainer"
                 android:layout_width="match_parent"
@@ -598,6 +615,32 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvMemoTabSummary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="未完了 0 件 / 完了 0 件"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClearCompletedMemosTab"
+                        style="@style/Widget.Dopagakiller.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="完了済みを削除"
+                        android:textColor="@color/text_secondary"
+                        android:visibility="gone" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/tvMemoEmptyTab"
                     android:layout_width="match_parent"
@@ -612,7 +655,7 @@
                     android:id="@+id/rvMemosTab"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="4dp"
                     android:layout_weight="1" />
             </LinearLayout>
         </LinearLayout>
@@ -671,6 +714,58 @@
                     android:layout_height="wrap_content"
                     android:text="広告スキップ自動押下"
                     android:textColor="@color/text_primary" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swLockUntilVideoEnds"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="動画が終わるまでアプリ外に出られない"
+                    android:textColor="@color/text_primary" />
+
+                <LinearLayout
+                    android:id="@+id/lockUntilVideoEndsSetupContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_pill_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvLockUntilVideoEndsHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="2dp"
+                        android:text="再生終了まで戻る操作をブロックし、Androidの「アプリの固定（画面固定）」を自動で要求します。緊急時は再生画面左上の🔒長押し（5秒）で解除できます。"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOpenAppPinningSettings"
+                            style="@style/Widget.Dopagakiller.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="画面固定の設定" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOpenOverlayPermission"
+                            style="@style/Widget.Dopagakiller.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="自動復帰: 未許可" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -757,25 +852,25 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="起動時 ToDo の表示頻度"
+                        android:text="起動時メモの表示頻度"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTodoGateFrequencySetting"
+                        android:id="@+id/btnMemoGateFrequencySetting"
                         style="@style/Widget.Dopagakiller.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="アプリを開く度（毎回）" />
+                        android:text="毎回（アプリを開く度）" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnOpenTodoListSetting"
+                    android:id="@+id/btnOpenMemoGateSetting"
                     style="@style/Widget.Dopagakiller.OutlinedButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="ToDoリストを開く" />
+                    android:text="メモ確認画面を開く" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnManageChannelsSetting"
