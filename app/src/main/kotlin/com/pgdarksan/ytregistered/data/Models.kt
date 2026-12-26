@@ -148,6 +148,6 @@ enum class MemoGateFrequency(val code: String, val label: String, val shortLabel
 
     companion object {
         fun fromCode(code: String?): MemoGateFrequency =
-            entries.firstOrNull { it.code == code } ?: EVERY_TIME
+            entries.firstOrNull { it.code == code } ?: OFF
     }
 }

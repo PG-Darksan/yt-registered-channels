@@ -323,9 +323,9 @@ class OnlySubCoreTest {
             todayProvider = { today }
         )
 
-        // Default frequency is EVERY_TIME
-        assertEquals(com.pgdarksan.ytregistered.data.MemoGateFrequency.EVERY_TIME, repo.loadFrequency())
-        assertTrue(repo.shouldShowGate())
+        // Default frequency is OFF: the gate never opens unless the user opts in
+        assertEquals(com.pgdarksan.ytregistered.data.MemoGateFrequency.OFF, repo.loadFrequency())
+        assertFalse(repo.shouldShowGate())
 
         // Legacy ToDos are automatically merged into unified memos (incomplete newest first, completed after)
         val migrated = repo.loadAll()
@@ -358,6 +358,7 @@ class OnlySubCoreTest {
         assertTrue(remaining.none { it.done })
 
         // Frequency: EVERY_TIME always shows even after confirmation
+        repo.saveFrequency(com.pgdarksan.ytregistered.data.MemoGateFrequency.EVERY_TIME)
         nowMs = 10_000_000L
         repo.markGateConfirmed()
         assertTrue(repo.shouldShowGate())

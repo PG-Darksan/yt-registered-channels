@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.9.0)"
+        description: "Release tag (e.g. v1.9.1)"
         required: true
-        default: "v1.9.0"
+        default: "v1.9.1"
 
 permissions:
   contents: write
@@ -71,11 +71,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## ドパガキブロッキングチューブ v1.9.0 (Android / Kotlin)
+          ## ドパガキブロッキングチューブ v1.9.1 (Android / Kotlin)
 
-          - **ToDo とメモを「メモ」に統合**: ヘッダー・起動時確認ゲート・メモタブ・設定画面の表記とデータをすべて「メモ」へ一本化（チェックボックス・完了済み一括削除・起動時確認頻度・タイムスタンプジャンプを1つのメモ一覧で利用可能、既存の ToDo データも自動で引き継がれます）
-          - **メモの音声入力に対応**: メモタブ・再生画面メモシート・起動時メモ確認画面のすべてに `音声` ボタンを追加し、アプリ内音声認識でリアルタイムにメモを書き込めます（再生画面で音声入力を始めると動画を一時停止し、ロック中でもアプリを離れず入力可能）
-          - **「動画が終わるまでアプリ外に出られない」設定を追加**: 設定タブから ON にすると、動画再生が終わるまで戻る操作をブロックし、Android の「アプリの固定（画面固定）」自動要求や（任意で）「他アプリの上に表示」権限による自動復帰でアプリ外への離脱を防止。動画終了時に自動解除され、ライブ配信や読込エラー等の緊急時は左上の `🔒` 長押し（5秒カウント）で強制解除できます
+          - **起動時メモ確認ゲートの初期設定を OFF に変更**: アプリを開くたびに確認画面が出なくなりました（使いたい場合は設定タブの `起動時メモの表示頻度` から頻度を選べます）
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "DopagakiBlockingTube-${TAG_NAME}-release.apk" --clobber

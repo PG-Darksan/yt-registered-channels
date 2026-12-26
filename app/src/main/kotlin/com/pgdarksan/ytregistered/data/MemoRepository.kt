@@ -85,7 +85,7 @@ class MemoRepository(
     }
 
     fun loadFrequency(): MemoGateFrequency =
-        MemoGateFrequency.fromCode(store.getString(KEY_FREQUENCY, MemoGateFrequency.EVERY_TIME.code))
+        MemoGateFrequency.fromCode(store.getString(KEY_FREQUENCY, MemoGateFrequency.OFF.code))
 
     fun saveFrequency(frequency: MemoGateFrequency) {
         store.putString(KEY_FREQUENCY, frequency.code)
