@@ -2,8 +2,6 @@ package com.pgdarksan.ytregistered.network
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.util.LruCache
 import android.widget.ImageView
 import kotlinx.coroutines.CoroutineScope
@@ -18,16 +16,12 @@ object ThumbnailLoader {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    private val grayscaleFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-
     fun load(
         scope: CoroutineScope,
         imageView: ImageView,
-        url: String,
-        grayscale: Boolean
+        url: String
     ) {
         imageView.tag = url
-        imageView.colorFilter = if (grayscale) grayscaleFilter else null
         if (url.isBlank()) {
             imageView.setImageDrawable(null)
             return
@@ -43,7 +37,6 @@ object ThumbnailLoader {
             if (bmp != null) {
                 cache.put(url, bmp)
                 if (imageView.tag == url) {
-                    imageView.colorFilter = if (grayscale) grayscaleFilter else null
                     imageView.setImageBitmap(bmp)
                 }
             }

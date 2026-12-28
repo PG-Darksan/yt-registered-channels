@@ -27,8 +27,6 @@ class AppPrefs(context: Context) {
 
     fun loadAntiDopamineSettings(): AntiDopamineSettings = AntiDopamineSettings(
         excludeShorts = store.getBoolean("os_exclude_shorts", true),
-        grayscaleThumbnails = store.getBoolean("os_grayscale_thumbs", true),
-        hideThumbnailsCompletely = store.getBoolean("os_hide_thumbs", false),
         grayscalePlayerScreen = store.getBoolean("os_grayscale_player", false),
         defaultPlaybackRate = store.getFloat("os_playback_rate", 1.5f)
             .coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE),
@@ -40,8 +38,6 @@ class AppPrefs(context: Context) {
     fun saveAntiDopamineSettings(s: AntiDopamineSettings) {
         prefs.edit()
             .putBoolean("os_exclude_shorts", s.excludeShorts)
-            .putBoolean("os_grayscale_thumbs", s.grayscaleThumbnails)
-            .putBoolean("os_hide_thumbs", s.hideThumbnailsCompletely)
             .putBoolean("os_grayscale_player", s.grayscalePlayerScreen)
             .putFloat("os_playback_rate", s.defaultPlaybackRate.coerceIn(TimeFormatter.MIN_RATE, TimeFormatter.MAX_RATE))
             .putBoolean("os_apply_rate_ads", s.applyRateToAds)

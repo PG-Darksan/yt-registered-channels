@@ -6,9 +6,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 object TimeFormatter {
-    const val MIN_RATE = 0.25f
+    const val MIN_RATE = 1.0f
     const val MAX_RATE = 5.0f
-    const val SLIDER_MAX = 65
+
+    /** 1.00x〜2.00x は 0.05 刻み、2.0x〜5.0x は 0.1 刻み。 */
+    private const val FINE_STEPS = 20
+    const val SLIDER_MAX = 50
 
     private val TIMESTAMP_REGEX = Regex("""(?:\[(\d{1,2}:\d{2}(?::\d{2})?)]|\b(\d{1,2}:\d{2}(?::\d{2})?)\b)""")
 
@@ -20,8 +23,8 @@ object TimeFormatter {
     fun sliderProgressToSpeed(progress: Int): Float {
         val p = progress.coerceIn(0, SLIDER_MAX)
         val raw = when {
-            p <= 35 -> 0.25f + p * 0.05f
-            else -> 2.00f + (p - 35) * 0.10f
+            p <= FINE_STEPS -> MIN_RATE + p * 0.05f
+            else -> 2.00f + (p - FINE_STEPS) * 0.10f
         }
         return clampRate(raw)
     }
@@ -29,8 +32,8 @@ object TimeFormatter {
     fun speedToSliderProgress(rate: Float): Int {
         val r = clampRate(rate)
         val p = when {
-            r <= 2.00f -> ((r - 0.25f) / 0.05f).roundToInt()
-            else -> 35 + ((r - 2.00f) / 0.10f).roundToInt()
+            r <= 2.00f -> ((r - MIN_RATE) / 0.05f).roundToInt()
+            else -> FINE_STEPS + ((r - 2.00f) / 0.10f).roundToInt()
         }
         return p.coerceIn(0, SLIDER_MAX)
     }

@@ -67,6 +67,7 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var playbackRate = 1.5f
     private var isAdPlaying = false
     private var isPlaying = false
+    private var wantsPlay = false
     private var currentTimeSec = 0
     private var durationSec = 0
     private var pendingResumeSec = -1
@@ -86,6 +87,10 @@ class LockedPlayerActivity : AppCompatActivity() {
     private var lastLeftInset = 0
     private var lastRightInset = 0
 
+    private var isActivityResumed = false
+    private var isBackgroundPlayback = false
+    private var isIdleSuspendScheduled = false
+
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -99,6 +104,26 @@ class LockedPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private val suspendIfLeftAppRunnable = Runnable {
+        if (isBackgroundPlayback && isScreenOn()) suspendPlayback()
+    }
+
+    private val idleSuspendRunnable = Runnable { suspendPlayback() }
+
+    private val playbackControls = object : PlaybackService.Controls {
+        override fun onPlayRequested() {
+            b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPlayScript(), null)
+        }
+
+        override fun onPauseRequested() {
+            b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
+        }
+
+        override fun onSeekRequested(positionSec: Int) {
+            b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildSeekToScript(positionSec), null)
+        }
+    }
+
     private val requestLockTaskRunnable = Runnable {
         tryStartLockTaskIfNeeded(forceRetry = false)
     }
@@ -106,8 +131,7 @@ class LockedPlayerActivity : AppCompatActivity() {
     private val bringBackToFrontRunnable = Runnable {
         if (isFinishing || isDestroyed) return@Runnable
         if (!exitLockPolicy.isLocked() || isInLockTaskMode()) return@Runnable
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (pm != null && !pm.isInteractive) return@Runnable
+        if (!isScreenOn()) return@Runnable
         if (!Settings.canDrawOverlays(this)) return@Runnable
         try {
             val intent = Intent(applicationContext, LockedPlayerActivity::class.java).apply {
@@ -730,8 +754,7 @@ class LockedPlayerActivity : AppCompatActivity() {
         suppressLeaveGuardOnce = false
         if (suppressed || isFinishing || isDestroyed) return
         if (!exitLockPolicy.isLocked() || isInLockTaskMode()) return
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (pm != null && !pm.isInteractive) return
+        if (!isScreenOn()) return
 
         if (Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "動画が終わるまでアプリの外に出られません", Toast.LENGTH_SHORT).show()
@@ -740,12 +763,82 @@ class LockedPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun isScreenOn(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false
+
+    private fun saveProgressNow() {
+        if (!isAdPlaying && currentTimeSec >= 5) {
+            prefs.videoCacheRepository.saveVideoProgress(videoId, currentTimeSec, durationSec)
+        }
+    }
+
+    /**
+     * Leaving the player pauses the video, except when the power button turned the screen off.
+     * Some devices report the screen as still on during onPause, so it is checked again shortly after.
+     */
+    private fun continueWhileScreenOff() {
+        saveProgressNow()
+        isBackgroundPlayback = true
+        b.playerContentFrame.keepVisible = true
+        if (isScreenOn()) {
+            mainHandler.postDelayed(suspendIfLeftAppRunnable, SCREEN_OFF_CHECK_DELAY_MS)
+        }
+    }
+
+    private fun suspendPlayback() {
+        saveProgressNow()
+        clearBackgroundPlayback()
+        mainHandler.removeCallbacks(progressSaveRunnable)
+        b.playerWebView.onPause()
+        b.playerContentFrame.keepVisible = false
+        PlaybackService.stop(playbackControls)
+    }
+
+    private fun clearBackgroundPlayback() {
+        isBackgroundPlayback = false
+        isIdleSuspendScheduled = false
+        mainHandler.removeCallbacks(suspendIfLeftAppRunnable)
+        mainHandler.removeCallbacks(idleSuspendRunnable)
+    }
+
+    /** Lets go of the player when it stays paused or finished with the screen off. */
+    private fun updateIdleSuspend(isEnded: Boolean) {
+        if (!isBackgroundPlayback) return
+        if (wantsPlay) {
+            mainHandler.removeCallbacks(idleSuspendRunnable)
+            isIdleSuspendScheduled = false
+        } else if (!isIdleSuspendScheduled) {
+            isIdleSuspendScheduled = true
+            mainHandler.postDelayed(idleSuspendRunnable, if (isEnded) IDLE_AFTER_END_MS else IDLE_AFTER_PAUSE_MS)
+        }
+    }
+
+    private fun reportToPlaybackService() {
+        PlaybackService.update(
+            context = this,
+            snapshot = PlaybackService.Snapshot(
+                title = videoTitle.ifBlank { getString(R.string.app_name) },
+                channelName = channelName,
+                isPlaying = wantsPlay,
+                positionSec = currentTimeSec,
+                durationSec = durationSec,
+                rate = playbackRate
+            ),
+            owner = playbackControls,
+            canStart = isActivityResumed
+        )
+    }
+
     override fun onResume() {
         super.onResume()
+        isActivityResumed = true
+        val returnedWhilePlaying = isBackgroundPlayback && wantsPlay
+        clearBackgroundPlayback()
         mainHandler.removeCallbacks(bringBackToFrontRunnable)
         suppressLeaveGuardOnce = false
 
-        val pendingGate = DopagakiApp.consumePendingMemoGateCheck()
+        // 画面オフ中も再生していた動画は、メモ確認画面で止めない（確認は一覧に戻ったときに出る）。
+        val pendingGate = !returnedWhilePlaying && DopagakiApp.consumePendingMemoGateCheck()
         val shouldShowGate = pendingGate && !exitLockPolicy.isLocked() && prefs.memoRepository.shouldShowGate()
         if (shouldShowGate) {
             b.playerWebView.evaluateJavascript(LockedPlayerScriptBuilder.buildPauseAllScript(), null)
@@ -774,13 +867,10 @@ class LockedPlayerActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        mainHandler.removeCallbacks(progressSaveRunnable)
+        isActivityResumed = false
         mainHandler.removeCallbacks(requestLockTaskRunnable)
         voiceInputManager.onActivityPause()
-        if (!isAdPlaying && currentTimeSec >= 5) {
-            prefs.videoCacheRepository.saveVideoProgress(videoId, currentTimeSec, durationSec)
-        }
-        b.playerWebView.onPause()
+        if (wantsPlay && !isFinishing) continueWhileScreenOff() else suspendPlayback()
         super.onPause()
     }
 
@@ -795,6 +885,7 @@ class LockedPlayerActivity : AppCompatActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         downloadJob?.cancel()
         stopLockTaskSafe()
+        PlaybackService.stop(playbackControls)
         b.playerWebView.destroy()
         super.onDestroy()
     }
@@ -808,6 +899,7 @@ class LockedPlayerActivity : AppCompatActivity() {
                 val cur = obj.optInt("currentTime", 0)
                 val dur = obj.optInt("duration", 0)
                 val playing = obj.optBoolean("isPlaying", false)
+                val wants = obj.optBoolean("wantsPlay", playing)
                 val ended = obj.optBoolean("isEnded", false)
                 val adChanged = ad != isAdPlaying
                 isAdPlaying = ad
@@ -825,6 +917,9 @@ class LockedPlayerActivity : AppCompatActivity() {
                 )
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    wantsPlay = wants
+                    updateIdleSuspend(isEnded = ended)
+                    reportToPlaybackService()
                     if (adChanged) updateSpeedUi(syncBar = false)
                     if (justEnded) {
                         handleVideoEnded()
@@ -859,6 +954,10 @@ class LockedPlayerActivity : AppCompatActivity() {
         private const val EXTRA_CHANNEL_ID = "extra_channel_id"
         private const val EXTRA_CHANNEL_NAME = "extra_channel_name"
         private const val EXTRA_VIDEO_TITLE = "extra_video_title"
+
+        private const val SCREEN_OFF_CHECK_DELAY_MS = 300L
+        private const val IDLE_AFTER_PAUSE_MS = 10 * 60_000L
+        private const val IDLE_AFTER_END_MS = 30_000L
 
         fun start(context: Context, videoId: String, channelId: String, channelName: String, videoTitle: String) {
             val intent = Intent(context, LockedPlayerActivity::class.java).apply {

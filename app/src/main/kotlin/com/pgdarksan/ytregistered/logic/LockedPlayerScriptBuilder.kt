@@ -261,7 +261,7 @@ object LockedPlayerScriptBuilder {
 
             function desiredRate(isAd) {
               var r = isAd ? (state.cfg.applyToAds ? Number(state.cfg.playbackRate) : 1.0) : Number(state.cfg.playbackRate);
-              if (!isFinite(r) || r < 0.25) r = 1.0;
+              if (!isFinite(r) || r < 1.0) r = 1.0;
               if (r > 5.0) r = 5.0;
               return r;
             }
@@ -521,6 +521,7 @@ object LockedPlayerScriptBuilder {
                   currentTime: primary && isFinite(primary.currentTime) ? Math.floor(primary.currentTime) : 0,
                   duration: primary && isFinite(primary.duration) ? Math.floor(primary.duration) : 0,
                   isPlaying: !!(primary && !primary.paused && !primary.ended && primary.readyState >= 2),
+                  wantsPlay: !!(primary && !primary.paused && !primary.ended),
                   isEnded: detectEnded(primary, isAd),
                   isAd: !!isAd
                 };
@@ -594,6 +595,14 @@ object LockedPlayerScriptBuilder {
                 state.abStart = -1;
                 state.abEnd = -1;
               },
+              play: function() {
+                var v = document.querySelector('video');
+                if (!v) return;
+                try {
+                  var p = v.play();
+                  if (p && p.catch) p.catch(function() {});
+                } catch (_) {}
+              },
               pauseAll: function() {
                 var vids = document.querySelectorAll('video, audio');
                 for (var i = 0; i < vids.length; i++) { try { vids[i].pause(); } catch (_) {} }
@@ -636,6 +645,9 @@ object LockedPlayerScriptBuilder {
 
     fun buildClearAbLoopScript(): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.clearAbLoop(); }"
+
+    fun buildPlayScript(): String =
+        "if (window.__ONLYSUB__) { window.__ONLYSUB__.play(); }"
 
     fun buildPauseAllScript(): String =
         "if (window.__ONLYSUB__) { window.__ONLYSUB__.pauseAll(); }"

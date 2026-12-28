@@ -40,7 +40,7 @@ class MemoAdapter(
         b.cbMemoDone.isChecked = m.done
         b.cbMemoDone.setOnCheckedChangeListener { _, _ -> onToggleDone(m) }
 
-        b.tvMemoItemBody.text = m.body
+        b.tvMemoItemBody.text = MemoListInput.styled(b.tvMemoItemBody, m.body)
         if (m.done) {
             b.tvMemoItemBody.paintFlags = b.tvMemoItemBody.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             b.tvMemoItemBody.alpha = 0.5f

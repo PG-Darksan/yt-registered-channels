@@ -57,6 +57,7 @@ import com.pgdarksan.ytregistered.ui.FeedAdapter
 import com.pgdarksan.ytregistered.ui.MemoAdapter
 import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
 import com.pgdarksan.ytregistered.ui.MemoGateDialog
+import com.pgdarksan.ytregistered.ui.MemoListInput
 import com.pgdarksan.ytregistered.ui.VoiceInputManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +163,7 @@ class MainActivity : AppCompatActivity() {
         val hideHeaderForTab = isMemosTab
         val hideFooterForMemoIme = isMemosTab && isImeVisible
 
+        b.tvQuickUrlLabel.visibility = if (isFeedTab) View.VISIBLE else View.GONE
         b.quickUrlRow.visibility = if (isFeedTab) View.VISIBLE else View.GONE
         b.headerBar.visibility = if (hideHeaderForTab || isHeaderCollapsed) View.GONE else View.VISIBLE
         b.btnExpandHeader.visibility = if (!hideHeaderForTab && isHeaderCollapsed) View.VISIBLE else View.GONE
@@ -826,12 +828,8 @@ class MainActivity : AppCompatActivity() {
             syncMemoTabModeUi()
             renderMemosTab()
         }
-        b.btnNewMemoTab.setOnClickListener {
-            resetInlineMemoEditor()
-            isMemoWriteMode = true
-            syncMemoTabModeUi()
-            b.etInlineMemoBody.requestFocus()
-        }
+        b.btnNewMemoTab.setOnClickListener { startNewInlineMemo() }
+        MemoListInput.attach(b.etInlineMemoBody, b.btnInlineMemoSection, b.btnInlineMemoBullet)
 
         VoiceInputManager.applyButtonState(b.btnInlineMemoVoice, listening = false)
         b.btnInlineMemoVoice.setOnClickListener {
@@ -860,7 +858,7 @@ class MainActivity : AppCompatActivity() {
 
         b.btnInlineMemoReset.setOnClickListener {
             voiceInputManager.cancelForTarget(b.etInlineMemoBody)
-            resetInlineMemoEditor()
+            if (editingMemoItem != null) startNewInlineMemo() else resetInlineMemoEditor()
         }
 
         b.btnInlineMemoSave.setOnClickListener {
@@ -871,11 +869,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val isUpdate = editingMemoItem != null
-            val saved = (editingMemoItem ?: MemoItem(body = body)).copy(
-                body = body,
-                updatedAt = System.currentTimeMillis()
-            )
-            prefs.memoRepository.upsert(saved)
+            storeInlineMemo(body)
             resetInlineMemoEditor()
             renderMemosTab()
             Toast.makeText(this, if (isUpdate) "更新しました" else "保存しました", Toast.LENGTH_SHORT).show()
@@ -902,10 +896,41 @@ class MainActivity : AppCompatActivity() {
         syncMemoTabModeUi()
     }
 
+    private fun storeInlineMemo(body: String) {
+        val editing = editingMemoItem
+        // 編集中に一覧で付けた完了チェックを戻さないよう、保存済みの最新の状態に上書きする。
+        val base = editing?.let { e -> prefs.memoRepository.loadAll().firstOrNull { it.id == e.id } ?: e }
+        prefs.memoRepository.upsert((base ?: MemoItem(body = body)).copy(body = body))
+    }
+
+    /** Saves unsaved text before the editor is reused for another memo, so it is never discarded. */
+    private fun saveInlineDraft() {
+        voiceInputManager.cancelForTarget(b.etInlineMemoBody)
+        val body = b.etInlineMemoBody.text?.toString()?.trim().orEmpty()
+        if (body.isEmpty() || body == editingMemoItem?.body?.trim()) return
+        storeInlineMemo(body)
+        Toast.makeText(this, "書きかけのメモを一覧に保存しました", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun startNewInlineMemo() {
+        saveInlineDraft()
+        resetInlineMemoEditor()
+        isMemoWriteMode = true
+        syncMemoTabModeUi()
+        renderMemosTab()
+        b.etInlineMemoBody.requestFocus()
+    }
+
     private fun openMemoInInlineEditor(memo: MemoItem) {
-        editingMemoItem = memo
-        b.etInlineMemoBody.setText(memo.body)
-        b.etInlineMemoBody.setSelection(b.etInlineMemoBody.text?.length ?: 0)
+        val draft = b.etInlineMemoBody.text?.toString()?.trim().orEmpty()
+        val isSameMemoWithDraft = editingMemoItem?.id == memo.id && draft != editingMemoItem?.body?.trim()
+        if (!isSameMemoWithDraft) {
+            saveInlineDraft()
+            editingMemoItem = memo
+            b.etInlineMemoBody.setText(memo.body)
+            b.etInlineMemoBody.setSelection(b.etInlineMemoBody.text?.length ?: 0)
+            renderMemosTab()
+        }
         isMemoWriteMode = true
         syncMemoTabModeUi()
         b.etInlineMemoBody.requestFocus()
@@ -979,12 +1004,6 @@ class MainActivity : AppCompatActivity() {
 
         b.swExcludeShorts.setOnCheckedChangeListener { _, checked ->
             if (!isSyncingGuardUi) updateSettings(settings.copy(excludeShorts = checked))
-        }
-        b.swGrayscaleThumbs.setOnCheckedChangeListener { _, checked ->
-            if (!isSyncingGuardUi) updateSettings(settings.copy(grayscaleThumbnails = checked))
-        }
-        b.swHideThumbs.setOnCheckedChangeListener { _, checked ->
-            if (!isSyncingGuardUi) updateSettings(settings.copy(hideThumbnailsCompletely = checked))
         }
         b.swGrayscalePlayer.setOnCheckedChangeListener { _, checked ->
             if (!isSyncingGuardUi) updateSettings(settings.copy(grayscalePlayerScreen = checked))
@@ -1098,8 +1117,6 @@ class MainActivity : AppCompatActivity() {
         try {
             syncGuardSpeedSlider()
             if (b.swExcludeShorts.isChecked != settings.excludeShorts) b.swExcludeShorts.isChecked = settings.excludeShorts
-            if (b.swGrayscaleThumbs.isChecked != settings.grayscaleThumbnails) b.swGrayscaleThumbs.isChecked = settings.grayscaleThumbnails
-            if (b.swHideThumbs.isChecked != settings.hideThumbnailsCompletely) b.swHideThumbs.isChecked = settings.hideThumbnailsCompletely
             if (b.swGrayscalePlayer.isChecked != settings.grayscalePlayerScreen) b.swGrayscalePlayer.isChecked = settings.grayscalePlayerScreen
             if (b.swApplyRateToAds.isChecked != settings.applyRateToAds) b.swApplyRateToAds.isChecked = settings.applyRateToAds
             if (b.swAutoSkipAd.isChecked != settings.autoClickAdSkip) b.swAutoSkipAd.isChecked = settings.autoClickAdSkip
@@ -1218,6 +1235,11 @@ class MainActivity : AppCompatActivity() {
         }
         val sorted = FeedOrganizer.applySort(filtered, currentSortOrder, manualOrderIds)
 
+        // 絞り込む動画がないうちは、URL欄と見間違えないように絞り込み欄を出さない。
+        val filterVisibility = if (allCachedVideos.isEmpty()) View.GONE else View.VISIBLE
+        b.feedFilterRow.visibility = filterVisibility
+        b.feedChipRow.visibility = filterVisibility
+
         if (channels.isEmpty() && allCachedVideos.isEmpty()) {
             if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
             b.emptyFeedState.visibility = View.VISIBLE
@@ -1239,9 +1261,7 @@ class MainActivity : AppCompatActivity() {
             feedAdapter.submit(
                 videos = sorted,
                 watched = watched,
-                progressMap = progressMap,
-                grayscale = settings.grayscaleThumbnails,
-                hideThumbnails = settings.hideThumbnailsCompletely
+                progressMap = progressMap
             )
         }
     }

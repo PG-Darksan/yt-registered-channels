@@ -29,22 +29,16 @@ class FeedAdapter(
     private var selectionMode = false
     private var watchedIds: Set<String> = emptySet()
     private var progressByVideoId: Map<String, VideoProgress> = emptyMap()
-    private var grayscaleThumbs = true
-    private var hideThumbs = false
 
     fun submit(
         videos: List<FeedVideo>,
         watched: Set<String>,
-        progressMap: Map<String, VideoProgress>,
-        grayscale: Boolean,
-        hideThumbnails: Boolean
+        progressMap: Map<String, VideoProgress>
     ) {
         items.clear()
         items.addAll(videos)
         watchedIds = watched
         progressByVideoId = progressMap
-        grayscaleThumbs = grayscale
-        hideThumbs = hideThumbnails
         val validIds = videos.map { it.videoId }.toSet()
         selectedIds.retainAll(validIds)
         notifyDataSetChanged()
@@ -117,24 +111,19 @@ class FeedAdapter(
         b.tvWatchedBadge.setOnClickListener { onToggleWatched(video) }
         b.root.alpha = if (watched && progress == null) 0.72f else 1.0f
 
-        if (hideThumbs) {
-            b.thumbContainer.visibility = View.GONE
+        ThumbnailLoader.load(scope, b.ivThumb, video.thumbnailUrl)
+        if (video.durationText.isNotBlank()) {
+            b.tvFeedDuration.visibility = View.VISIBLE
+            b.tvFeedDuration.text = video.durationText
         } else {
-            b.thumbContainer.visibility = View.VISIBLE
-            ThumbnailLoader.load(scope, b.ivThumb, video.thumbnailUrl, grayscale = grayscaleThumbs)
-            if (video.durationText.isNotBlank()) {
-                b.tvFeedDuration.visibility = View.VISIBLE
-                b.tvFeedDuration.text = video.durationText
-            } else {
-                b.tvFeedDuration.visibility = View.GONE
-            }
-            val pct = progress?.progressPercent() ?: 0
-            if (pct in 1..99) {
-                b.pbThumbProgress.visibility = View.VISIBLE
-                b.pbThumbProgress.progress = pct
-            } else {
-                b.pbThumbProgress.visibility = View.GONE
-            }
+            b.tvFeedDuration.visibility = View.GONE
+        }
+        val pct = progress?.progressPercent() ?: 0
+        if (pct in 1..99) {
+            b.pbThumbProgress.visibility = View.VISIBLE
+            b.pbThumbProgress.progress = pct
+        } else {
+            b.pbThumbProgress.visibility = View.GONE
         }
 
         b.ivFeedDragHandle.visibility = if (selectionMode) View.GONE else View.VISIBLE

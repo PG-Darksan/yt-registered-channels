@@ -46,11 +46,21 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvQuickUrlLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="チャンネル・動画を追加"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
         <LinearLayout
             android:id="@+id/quickUrlRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -62,6 +72,13 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="10dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_link" />
+
                 <EditText
                     android:id="@+id/etQuickUrl"
                     android:layout_width="0dp"
@@ -72,7 +89,7 @@
                     android:imeOptions="actionGo"
                     android:inputType="textUri"
                     android:maxLines="1"
-                    android:paddingStart="10dp"
+                    android:paddingStart="6dp"
                     android:paddingEnd="4dp"
                     android:singleLine="true"
                     android:textColor="@color/text_primary"
@@ -106,7 +123,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="取得"
+                android:text="追加"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -228,6 +245,7 @@
             android:visibility="visible">
 
             <LinearLayout
+                android:id="@+id/feedFilterRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -238,11 +256,18 @@
 
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="38dp"
+                    android:layout_height="34dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_pill_surface"
+                    android:background="@drawable/bg_filter_field"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginStart="12dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_search" />
 
                     <EditText
                         android:id="@+id/etFeedSearch"
@@ -250,10 +275,10 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="@android:color/transparent"
-                        android:hint="絞込"
+                        android:hint="@string/feed_filter_hint"
                         android:inputType="text"
                         android:maxLines="1"
-                        android:paddingStart="10dp"
+                        android:paddingStart="6dp"
                         android:paddingEnd="4dp"
                         android:singleLine="true"
                         android:textColor="@color/text_primary"
@@ -342,6 +367,7 @@
             </LinearLayout>
 
             <HorizontalScrollView
+                android:id="@+id/feedChipRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="12dp"
@@ -551,6 +577,28 @@
                     android:textSize="12sp"
                     android:visibility="gone" />
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnInlineMemoSection"
+                        style="@style/Widget.Dopagakiller.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="＋ 項目" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnInlineMemoBullet"
+                        style="@style/Widget.Dopagakiller.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="・ 箇条書き" />
+                </LinearLayout>
+
                 <EditText
                     android:id="@+id/etInlineMemoBody"
                     android:layout_width="match_parent"
@@ -681,20 +729,6 @@
                     android:textColor="@color/text_primary" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swGrayscaleThumbs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="サムネイル 白黒"
-                    android:textColor="@color/text_primary" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swHideThumbs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="サムネイル 非表示"
-                    android:textColor="@color/text_primary" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/swGrayscalePlayer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -812,7 +846,7 @@
                         android:id="@+id/tvGuardSpeedMin"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="0.25x"
+                        android:text="1.0x"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
 
@@ -822,7 +856,7 @@
                         android:layout_height="34dp"
                         android:layout_marginHorizontal="6dp"
                         android:layout_weight="1"
-                        android:max="65"
+                        android:max="50"
                         android:progressTint="@color/accent_primary"
                         android:thumbTint="@color/accent_primary" />
 

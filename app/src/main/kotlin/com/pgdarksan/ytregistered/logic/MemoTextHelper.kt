@@ -28,10 +28,13 @@ object MemoTextHelper {
         val before = existing.substring(0, start)
         val after = existing.substring(end)
 
+        val currentLine = before.substringAfterLast('\n')
+        val bullet = MemoListFormatter.bulletMarkerOf(currentLine)
         val prefixSep = when {
             before.isEmpty() -> ""
             before.last().isWhitespace() -> ""
-            multiline -> "\n"
+            currentLine == bullet -> ""
+            multiline -> "\n" + bullet.orEmpty()
             else -> " "
         }
         val suffixSep = when {

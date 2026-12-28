@@ -41,14 +41,17 @@ class OnlySubCoreTest {
 
     @Test
     fun speedSliderMappingRoundtripsKeySpeeds() {
-        listOf(0.25f, 0.5f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f).forEach { target ->
+        listOf(1.0f, 1.05f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f).forEach { target ->
             val p = TimeFormatter.speedToSliderProgress(target)
             assertEquals(target, TimeFormatter.sliderProgressToSpeed(p), 0.001f)
         }
         assertEquals(5.0f, TimeFormatter.clampRate(16.0f), 0.001f)
         assertEquals(TimeFormatter.SLIDER_MAX, TimeFormatter.speedToSliderProgress(16.0f))
         assertEquals("5.0x", TimeFormatter.formatRate(TimeFormatter.MAX_RATE))
-        assertEquals("0.25x", TimeFormatter.formatRate(TimeFormatter.MIN_RATE))
+        // Below 1.0x is no longer offered; rates saved by older versions are raised to 1.0x
+        assertEquals("1.0x", TimeFormatter.formatRate(TimeFormatter.MIN_RATE))
+        assertEquals(1.0f, TimeFormatter.clampRate(0.25f), 0.001f)
+        assertEquals(1.0f, TimeFormatter.sliderProgressToSpeed(0), 0.001f)
     }
 
     @Test
@@ -400,6 +403,16 @@ class OnlySubCoreTest {
         assertEquals(
             "英単語 復習" to 6,
             com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("英単語", 3, 3, "復習", multiline = false)
+        )
+
+        // Spoken text fills an empty bullet and continues a bullet list
+        assertEquals(
+            "・牛乳" to 3,
+            com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("・", 1, 1, "牛乳", multiline = true)
+        )
+        assertEquals(
+            "・牛乳\n・卵" to 6,
+            com.pgdarksan.ytregistered.logic.MemoTextHelper.insertSpokenText("・牛乳", 3, 3, "卵", multiline = true)
         )
 
         // Video exit lock disabled never locks

@@ -128,8 +128,6 @@ data class VideoProgress(
 
 data class AntiDopamineSettings(
     val excludeShorts: Boolean = true,
-    val grayscaleThumbnails: Boolean = true,
-    val hideThumbnailsCompletely: Boolean = false,
     val grayscalePlayerScreen: Boolean = false,
     val defaultPlaybackRate: Float = 1.5f,
     val applyRateToAds: Boolean = true,

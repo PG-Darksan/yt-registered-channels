@@ -29,6 +29,7 @@ object MemoEditorBottomSheet {
 
         b.etMemoBody.setText(existing?.body.orEmpty())
         b.etMemoBody.setSelection(b.etMemoBody.text?.length ?: 0)
+        MemoListInput.attach(b.etMemoBody, b.btnMemoSection, b.btnMemoBullet)
 
         if (currentTimestampSec != null && currentTimestampSec >= 0) {
             val formatted = TimeFormatter.formatDurationShort(currentTimestampSec)
