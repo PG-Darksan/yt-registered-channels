@@ -189,11 +189,10 @@ class MainActivity : AppCompatActivity() {
         val isFeedTab = currentTabId == R.id.nav_feed
         // YouTube の検索欄に入力している間は、検索候補が見えるように上下のバーを隠す。
         val isTypingInYouTube = isFeedTab && isImeVisible && youtubePicker.hasWebFocus()
-        val hideHeaderForTab = isMemosTab || isTypingInYouTube
+        // ヘッダーには動画を追加する欄しかないので、動画タブ以外では出さない。
+        val hideHeaderForTab = !isFeedTab || isTypingInYouTube
         val hideFooterForIme = (isMemosTab && isImeVisible) || isTypingInYouTube
 
-        b.tvQuickUrlLabel.visibility = if (isFeedTab) View.VISIBLE else View.GONE
-        b.quickUrlRow.visibility = if (isFeedTab) View.VISIBLE else View.GONE
         b.headerBar.visibility = if (hideHeaderForTab || isHeaderCollapsed) View.GONE else View.VISIBLE
         b.btnExpandHeader.visibility = if (!hideHeaderForTab && isHeaderCollapsed) View.VISIBLE else View.GONE
         b.bottomNavContainer.visibility = if (hideFooterForIme || isFooterCollapsed) View.GONE else View.VISIBLE
