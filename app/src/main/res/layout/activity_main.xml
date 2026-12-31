@@ -464,6 +464,15 @@
                     </LinearLayout>
                 </FrameLayout>
             </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+            <!-- In-app YouTube screen, shown only while no video is embedded -->
+            <include
+                android:id="@+id/youtubePicker"
+                layout="@layout/view_youtube_picker"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- TAB 2: MEMOS (no top URL bar, full-area memo writing + saved list) -->

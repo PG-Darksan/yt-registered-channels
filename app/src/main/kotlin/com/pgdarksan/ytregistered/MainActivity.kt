@@ -19,6 +19,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -47,6 +48,7 @@ import com.pgdarksan.ytregistered.databinding.SheetChannelManagerBinding
 import com.pgdarksan.ytregistered.logic.DurationFilter
 import com.pgdarksan.ytregistered.logic.FeedOrganizer
 import com.pgdarksan.ytregistered.logic.FeedSortOrder
+import com.pgdarksan.ytregistered.logic.PickedVideo
 import com.pgdarksan.ytregistered.logic.TimeFormatter
 import com.pgdarksan.ytregistered.network.ChannelAllVideosFetcher
 import com.pgdarksan.ytregistered.network.ChannelResolver
@@ -59,6 +61,7 @@ import com.pgdarksan.ytregistered.ui.MemoEditorBottomSheet
 import com.pgdarksan.ytregistered.ui.MemoGateDialog
 import com.pgdarksan.ytregistered.ui.MemoListInput
 import com.pgdarksan.ytregistered.ui.VoiceInputManager
+import com.pgdarksan.ytregistered.ui.YouTubePickerController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,8 +79,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var feedAdapter: FeedAdapter
     private lateinit var feedTouchHelper: ItemTouchHelper
     private lateinit var memoAdapter: MemoAdapter
+    private lateinit var youtubePicker: YouTubePickerController
+
+    private val youtubeBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = youtubePicker.goBack()
+    }
 
     private var allCachedVideos: List<FeedVideo> = emptyList()
+    private var isFeedRefreshing: Boolean = false
     private var selectedChannelIdFilter: String? = null
     private var feedQuery: String = ""
     private var onlyUnwatched: Boolean = false
@@ -109,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         voiceInputManager = VoiceInputManager(this)
+        setupYouTubePicker(savedInstanceState)
 
         applyNotchInsets()
 
@@ -123,12 +133,29 @@ class MainActivity : AppCompatActivity() {
         setupBottomNav()
         setupHeaderAndFooterActions()
 
+        // 登録チャンネルの動画を取得し終えるまでは「動画なし」と判断せず、YouTube を開かない。
+        isFeedRefreshing = prefs.channelRepository.loadAll().isNotEmpty()
         reloadAllLocalData()
-        if (prefs.channelRepository.loadAll().isNotEmpty()) {
+        if (isFeedRefreshing) {
             refreshFeedFromNetwork(silentIfCached = true)
         }
 
         handleIncomingShareIntent(intent)
+    }
+
+    private fun setupYouTubePicker(savedInstanceState: Bundle?) {
+        youtubePicker = YouTubePickerController(
+            b = b.youtubePicker,
+            onAddPicked = { picked -> addPickedVideos(picked) },
+            onRetry = { refreshFeedFromNetwork(silentIfCached = false) },
+            onHistoryChanged = { updateYouTubeBackCallback() }
+        )
+        savedInstanceState?.let { youtubePicker.restoreState(it) }
+        onBackPressedDispatcher.addCallback(this, youtubeBackCallback)
+    }
+
+    private fun updateYouTubeBackCallback() {
+        youtubeBackCallback.isEnabled = currentTabId == R.id.nav_feed && youtubePicker.canGoBack()
     }
 
     private fun applyNotchInsets() {
@@ -160,15 +187,17 @@ class MainActivity : AppCompatActivity() {
     private fun applyBarVisibilityAndInsets() {
         val isMemosTab = currentTabId == R.id.nav_memos
         val isFeedTab = currentTabId == R.id.nav_feed
-        val hideHeaderForTab = isMemosTab
-        val hideFooterForMemoIme = isMemosTab && isImeVisible
+        // YouTube の検索欄に入力している間は、検索候補が見えるように上下のバーを隠す。
+        val isTypingInYouTube = isFeedTab && isImeVisible && youtubePicker.hasWebFocus()
+        val hideHeaderForTab = isMemosTab || isTypingInYouTube
+        val hideFooterForIme = (isMemosTab && isImeVisible) || isTypingInYouTube
 
         b.tvQuickUrlLabel.visibility = if (isFeedTab) View.VISIBLE else View.GONE
         b.quickUrlRow.visibility = if (isFeedTab) View.VISIBLE else View.GONE
         b.headerBar.visibility = if (hideHeaderForTab || isHeaderCollapsed) View.GONE else View.VISIBLE
         b.btnExpandHeader.visibility = if (!hideHeaderForTab && isHeaderCollapsed) View.VISIBLE else View.GONE
-        b.bottomNavContainer.visibility = if (hideFooterForMemoIme || isFooterCollapsed) View.GONE else View.VISIBLE
-        b.btnExpandFooter.visibility = if (!hideFooterForMemoIme && isFooterCollapsed) View.VISIBLE else View.GONE
+        b.bottomNavContainer.visibility = if (hideFooterForIme || isFooterCollapsed) View.GONE else View.VISIBLE
+        b.btnExpandFooter.visibility = if (!hideFooterForIme && isFooterCollapsed) View.VISIBLE else View.GONE
 
         b.headerBar.setPadding(
             dp(12) + lastLeftInset,
@@ -205,7 +234,7 @@ class MainActivity : AppCompatActivity() {
             b.downloadProgressBanner.setPadding(dp(12) + lastLeftInset, dp(6), dp(12) + lastRightInset, dp(6))
         }
 
-        val contentBottom = if (hideFooterForMemoIme || isFooterCollapsed) lastBottomInset else 0
+        val contentBottom = if (hideFooterForIme || isFooterCollapsed) lastBottomInset else 0
         b.tabContentContainer.setPadding(lastLeftInset, remainingTop, lastRightInset, contentBottom)
     }
 
@@ -239,7 +268,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         voiceInputManager.onActivityPause()
+        youtubePicker.pause()
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        youtubePicker.saveState(outState)
     }
 
     private fun handleIncomingShareIntent(intent: Intent?) {
@@ -395,6 +430,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun addPickedVideos(picked: List<PickedVideo>) {
+        if (picked.isEmpty()) return
+        resolveJob?.cancel()
+        youtubePicker.setAdding(true)
+        b.channelFetchBanner.visibility = View.VISIBLE
+        applyBarVisibilityAndInsets()
+
+        resolveJob = lifecycleScope.launch {
+            var addedCount = 0
+            try {
+                picked.forEachIndexed { idx, item ->
+                    b.tvChannelFetchStatus.text = "動画を追加中 (${idx + 1}/${picked.size})..."
+                    val video = ChannelResolver.resolveSingleVideo(item.videoId)
+                    // タイトルを取得できないと動画IDが入るので、YouTube の画面に出ていたタイトルで補う。
+                    val hasTitle = video.title != item.videoId || item.title.isBlank()
+                    prefs.videoCacheRepository.upsertSingleVideo(if (hasTitle) video else video.copy(title = item.title))
+                    addedCount++
+                }
+            } finally {
+                if (!isDestroyed) {
+                    youtubePicker.setAdding(false)
+                    if (resolveJob == coroutineContext[Job]) {
+                        b.channelFetchBanner.visibility = View.GONE
+                        applyBarVisibilityAndInsets()
+                    }
+                    if (addedCount > 0) {
+                        resetFeedFilters()
+                        reloadAllLocalData()
+                        Toast.makeText(this@MainActivity, "${addedCount}件の動画を追加しました", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     private fun startChannelResolution(input: String) {
         resolveJob?.cancel()
         b.channelFetchBanner.visibility = View.VISIBLE
@@ -426,12 +496,14 @@ class MainActivity : AppCompatActivity() {
             if (currentTabId != item.itemId) {
                 voiceInputManager.cancel()
                 currentFocus?.let { hideKeyboard(it) }
+                youtubePicker.pause()
             }
             currentTabId = item.itemId
             b.pageFeed.visibility = if (item.itemId == R.id.nav_feed) View.VISIBLE else View.GONE
             b.pageMemos.visibility = if (item.itemId == R.id.nav_memos) View.VISIBLE else View.GONE
             b.pageGuard.visibility = if (item.itemId == R.id.nav_guard) View.VISIBLE else View.GONE
             applyBarVisibilityAndInsets()
+            updateYouTubeBackCallback()
             when (item.itemId) {
                 R.id.nav_feed -> renderFeedList()
                 R.id.nav_memos -> {
@@ -575,11 +647,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         b.btnClearFeedFilters.setOnClickListener {
-            b.etFeedSearch.text?.clear()
-            b.chipUnwatchedOnly.isChecked = false
-            durationFilter = DurationFilter()
-            updateDurationChipUi()
-            selectedChannelIdFilter = null
+            resetFeedFilters()
             rebuildChannelFilterChips(prefs.channelRepository.loadAll().filter { it.enabled })
             renderFeedList()
         }
@@ -617,6 +685,14 @@ class MainActivity : AppCompatActivity() {
             if (selected.isNotEmpty()) promptAndDownloadVideos(selected)
         }
         b.btnEmptyAddChannel.setOnClickListener { showAddChannelDialog() }
+    }
+
+    private fun resetFeedFilters() {
+        b.etFeedSearch.text?.clear()
+        b.chipUnwatchedOnly.isChecked = false
+        durationFilter = DurationFilter()
+        updateDurationChipUi()
+        selectedChannelIdFilter = null
     }
 
     private fun updateDurationChipUi() {
@@ -1240,14 +1316,15 @@ class MainActivity : AppCompatActivity() {
         b.feedFilterRow.visibility = filterVisibility
         b.feedChipRow.visibility = filterVisibility
 
-        if (channels.isEmpty() && allCachedVideos.isEmpty()) {
-            if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
-            b.emptyFeedState.visibility = View.VISIBLE
-            b.rvFeed.visibility = View.GONE
-            b.tvEmptyFeedTitle.text = "動画・チャンネル未登録"
-            b.btnEmptyAddChannel.visibility = View.VISIBLE
-            b.btnClearFeedFilters.visibility = View.GONE
-        } else if (sorted.isEmpty()) {
+        if (allCachedVideos.isEmpty()) {
+            renderFeedWithoutVideos()
+            return
+        }
+        youtubePicker.release()
+        updateYouTubeBackCallback()
+        b.swipeRefreshFeed.visibility = View.VISIBLE
+
+        if (sorted.isEmpty()) {
             if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
             b.emptyFeedState.visibility = View.VISIBLE
             b.rvFeed.visibility = View.GONE
@@ -1264,6 +1341,24 @@ class MainActivity : AppCompatActivity() {
                 progressMap = progressMap
             )
         }
+    }
+
+    /** With no video embedded, the feed tab becomes a YouTube screen to pick videos from. */
+    private fun renderFeedWithoutVideos() {
+        if (feedAdapter.isSelectionMode()) feedAdapter.setSelectionMode(false)
+        b.rvFeed.visibility = View.GONE
+        b.emptyFeedState.visibility = View.VISIBLE
+        b.btnClearFeedFilters.visibility = View.GONE
+        if (isFeedRefreshing) {
+            youtubePicker.hide()
+            b.tvEmptyFeedTitle.text = "動画を取得中..."
+            b.btnEmptyAddChannel.visibility = View.GONE
+        } else if (currentTabId == R.id.nav_feed && !youtubePicker.show(hideShorts = settings.excludeShorts)) {
+            b.tvEmptyFeedTitle.text = "YouTubeを開けませんでした"
+            b.btnEmptyAddChannel.visibility = View.VISIBLE
+        }
+        b.swipeRefreshFeed.visibility = if (youtubePicker.isShowing) View.GONE else View.VISIBLE
+        updateYouTubeBackCallback()
     }
 
     private fun renderMemosTab() {
@@ -1285,6 +1380,8 @@ class MainActivity : AppCompatActivity() {
             b.swipeRefreshFeed.isRefreshing = false
             return
         }
+        isFeedRefreshing = true
+        if (allCachedVideos.isEmpty()) renderFeedList()
         b.swipeRefreshFeed.isRefreshing = true
         lifecycleScope.launch {
             val summary = FeedFetcher.fetchAll(channels)
@@ -1294,6 +1391,7 @@ class MainActivity : AppCompatActivity() {
                 allCachedVideos = prefs.videoCacheRepository.loadCachedVideos(enabledIds)
             }
             b.swipeRefreshFeed.isRefreshing = false
+            isFeedRefreshing = false
             renderFeedList()
         }
     }
@@ -1499,6 +1597,7 @@ class MainActivity : AppCompatActivity() {
         resolveJob?.cancel()
         fullFetchJob?.cancel()
         downloadJob?.cancel()
+        youtubePicker.release()
         super.onDestroy()
     }
 }

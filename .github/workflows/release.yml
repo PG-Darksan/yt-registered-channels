@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.10.0)"
+        description: "Release tag (e.g. v1.11.0)"
         required: true
-        default: "v1.10.0"
+        default: "v1.11.0"
 
 permissions:
   contents: write
@@ -71,7 +71,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## ドパガキブロッキングチューブ v1.10.0 (Android / Kotlin)
+          ## ドパガキブロッキングチューブ v1.11.0 (Android / Kotlin)
+
+          - **動画が 1 件もないときに、アプリ内の YouTube から選んで埋め込めるように変更**: 一覧が空のあいだだけ動画タブに YouTube の画面が開きます。動画をタップして選び（複数可）、`追加` を押すと一覧に入ります
+          - この画面では動画は再生されません。設定の `Shorts 除外` が ON のときは Shorts も表示しません
+
+          ### v1.10.0 での変更
 
           - **画面を消しても再生が途切れないように変更**: 電源ボタンで画面を消しても再生が続き、ロック画面と通知から一時停止・再生・シークができます
           - **メモが消える不具合を修正**: 書きかけのまま一覧の `+ 新規` を押したり別のメモを開いたりすると内容が消えていたのを、一覧へ自動保存するようにしました
