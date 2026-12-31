@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ドパガキブロッキングチューブ</string>
-    <string name="url_input_hint">YouTubeのURLを貼り付け</string>
+    <string name="url_input_hint">動画・チャンネルURL</string>
     <string name="feed_filter_hint">一覧から絞り込み</string>
     <string name="tab_feed">動画</string>
     <string name="tab_channels">チャンネル</string>

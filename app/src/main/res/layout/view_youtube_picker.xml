@@ -1,96 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The WebView is added to this container (behind everything) only while the screen is shown -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
 
-    <!-- The WebView is added here only while the screen is shown -->
-    <FrameLayout
-        android:id="@+id/pickerWebContainer"
+    <ProgressBar
+        android:id="@+id/pbPickerLoading"
+        style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="3dp"
+        android:layout_gravity="top"
+        android:max="100"
+        android:progressTint="@color/accent_primary"
+        android:visibility="gone" />
 
-        <LinearLayout
-            android:id="@+id/pickerErrorView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@color/bg_primary"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="YouTubeを読み込めませんでした"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPickerRetry"
-                style="@style/Widget.Dopagakiller.Button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:paddingLeft="18dp"
-                android:paddingRight="18dp"
-                android:text="再読み込み"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/pbPickerLoading"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_gravity="top"
-            android:max="100"
-            android:progressTint="@color/accent_primary"
-            android:visibility="gone" />
-    </FrameLayout>
+    <!-- "+" adds the selected videos; "+ 2" while two are selected -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnPickerAdd"
+        style="@style/Widget.Dopagakiller.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="52dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp"
+        android:contentDescription="選択した動画を追加"
+        android:minWidth="52dp"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:text="+"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        app:cornerRadius="26dp"
+        app:strokeColor="@color/bg_primary"
+        app:strokeWidth="2dp" />
 
     <LinearLayout
+        android:id="@+id/pickerErrorView"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/bg_surface_elevated"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="6dp">
+        android:layout_height="match_parent"
+        android:background="@color/bg_primary"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:visibility="gone">
 
         <TextView
-            android:id="@+id/tvPickerStatus"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="埋め込む動画をタップして選択"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPickerClear"
-            style="@style/Widget.Dopagakiller.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="解除"
+            android:gravity="center"
+            android:text="YouTubeを読み込めませんでした"
             android:textColor="@color/text_secondary"
-            android:visibility="gone" />
+            android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPickerAdd"
+            android:id="@+id/btnPickerRetry"
             style="@style/Widget.Dopagakiller.Button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:enabled="false"
-            android:text="追加"
-            android:textStyle="bold" />
+            android:layout_marginTop="14dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:text="再読み込み"
+            android:textSize="13sp" />
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

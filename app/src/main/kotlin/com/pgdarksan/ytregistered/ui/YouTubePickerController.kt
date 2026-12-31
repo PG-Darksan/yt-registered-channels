@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.pgdarksan.ytregistered.R
 import com.pgdarksan.ytregistered.databinding.ViewYoutubePickerBinding
@@ -43,19 +44,27 @@ class YouTubePickerController(
 
     init {
         b.btnPickerAdd.setOnClickListener {
-            onAddPicked(picked.map { (id, title) -> PickedVideo(id, title) })
+            if (picked.isEmpty()) {
+                Toast.makeText(b.root.context, "追加する動画をタップして選んでください", Toast.LENGTH_SHORT).show()
+            } else {
+                onAddPicked(picked.map { (id, title) -> PickedVideo(id, title) })
+            }
         }
-        b.btnPickerClear.setOnClickListener {
-            picked.clear()
-            syncPicked()
+        b.btnPickerAdd.setOnLongClickListener {
+            if (picked.isNotEmpty()) {
+                picked.clear()
+                syncPicked()
+                Toast.makeText(b.root.context, "選択をすべて解除しました", Toast.LENGTH_SHORT).show()
+            }
+            true
         }
         b.btnPickerRetry.setOnClickListener {
-            b.pickerErrorView.visibility = View.GONE
+            setErrorVisible(false)
             val current = webView
             if (current != null) current.reload() else show(hideShorts)
             onRetry()
         }
-        updateActionBar()
+        updateAddButton()
     }
 
     /** Returns false when this device has no usable WebView. */
@@ -75,8 +84,8 @@ class YouTubePickerController(
                 return false
             }
             webView = created
-            b.pickerErrorView.visibility = View.GONE
-            b.pickerWebContainer.addView(
+            setErrorVisible(false)
+            b.root.addView(
                 created,
                 0,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -102,7 +111,7 @@ class YouTubePickerController(
         destroyWebView()
         lastBrowseUrl = YouTubePickerPolicy.HOME_URL
         picked.clear()
-        updateActionBar()
+        updateAddButton()
     }
 
     fun canGoBack(): Boolean = isShowing && webView?.canGoBack() == true
@@ -115,7 +124,7 @@ class YouTubePickerController(
 
     fun setAdding(adding: Boolean) {
         isAdding = adding
-        updateActionBar()
+        updateAddButton()
     }
 
     fun saveState(out: Bundle) {
@@ -130,7 +139,7 @@ class YouTubePickerController(
         val titles = state.getStringArrayList(STATE_TITLES).orEmpty()
         picked.clear()
         ids.forEachIndexed { i, id -> picked[id] = titles.getOrNull(i).orEmpty() }
-        updateActionBar()
+        updateAddButton()
     }
 
     private fun pick(videoId: String, title: String) {
@@ -147,16 +156,19 @@ class YouTubePickerController(
 
     private fun syncPicked() {
         webView?.evaluateJavascript(YouTubePickerScriptBuilder.buildSetPickedScript(picked.keys), null)
-        updateActionBar()
+        updateAddButton()
     }
 
-    private fun updateActionBar() {
+    private fun updateAddButton() {
         val count = picked.size
-        b.tvPickerStatus.text = if (count == 0) "埋め込む動画をタップして選択" else "${count}件を選択中"
-        b.btnPickerClear.visibility = if (count > 0 && !isAdding) View.VISIBLE else View.GONE
-        b.btnPickerAdd.text = if (count == 0) "追加" else "追加 ($count)"
-        b.btnPickerAdd.isEnabled = count > 0 && !isAdding
-        b.btnPickerAdd.alpha = if (b.btnPickerAdd.isEnabled) 1f else 0.4f
+        b.btnPickerAdd.text = if (count == 0) "+" else "+ $count"
+        b.btnPickerAdd.isEnabled = !isAdding
+        b.btnPickerAdd.alpha = if (count > 0 && !isAdding) 1f else 0.6f
+    }
+
+    private fun setErrorVisible(visible: Boolean) {
+        b.pickerErrorView.visibility = if (visible) View.VISIBLE else View.GONE
+        b.btnPickerAdd.visibility = if (visible) View.GONE else View.VISIBLE
     }
 
     private fun installScript(view: WebView?) {
@@ -169,7 +181,7 @@ class YouTubePickerController(
     private fun destroyWebView() {
         val target = webView ?: return
         webView = null
-        b.pickerWebContainer.removeView(target)
+        b.root.removeView(target)
         b.pbPickerLoading.visibility = View.GONE
         target.stopLoading()
         target.destroy()
@@ -215,7 +227,7 @@ class YouTubePickerController(
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-            b.pickerErrorView.visibility = View.GONE
+            setErrorVisible(false)
         }
 
         override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -241,12 +253,12 @@ class YouTubePickerController(
         }
 
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-            if (request?.isForMainFrame == true) b.pickerErrorView.visibility = View.VISIBLE
+            if (request?.isForMainFrame == true) setErrorVisible(true)
         }
 
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
             destroyWebView()
-            b.pickerErrorView.visibility = View.VISIBLE
+            setErrorVisible(true)
             onHistoryChanged()
             return true
         }
